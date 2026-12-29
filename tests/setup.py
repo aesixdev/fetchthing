@@ -43,6 +43,10 @@ if MODE == "env":
     check("Manage too", web.get("/admin").status_code == 401)
 h = web.get("/setup", headers=own).get_data(as_text=True)
 check("it shows the files", "Found 1 file" in h and "<b>Network</b>" in h)
+firstrun.FROM_SHARES, was = True, firstrun.look_at_docs
+firstrun.look_at_docs = lambda *a: {"files": 0, "more": False, "folders": [], "extra": 0}
+check("made for a file server: it says that's next", "you'll add your file server" in web.get("/setup", headers=own).get_data(as_text=True).replace("&#39;", "'"))
+firstrun.FROM_SHARES, firstrun.look_at_docs = False, was
 check("it asks for a code only when needed", ("Setup code" in h) == (MODE == "code") and (not code or code not in h))
 base = {"start": "new", "use": "education", **({"code": code, "password": "long enough", "password2": "long enough"} if MODE == "code" else {})}
 post = lambda extra={}, **kw: web.post("/setup", headers={**own, **kw}, data={**base, **extra}, content_type="multipart/form-data")

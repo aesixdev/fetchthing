@@ -12,6 +12,7 @@ from web import app
 
 setup = {"needed": False, "code": ""}
 MIN_PASSWORD = 8
+FROM_SHARES = os.environ.get("FILES_FROM") == "shares"      # made to search a file server, such as the Proxmox VM: /docs is empty
 
 
 def check_first_run(new):
@@ -62,7 +63,7 @@ def setup_page():
         pw = form.get("password", "")
         if not ADMIN_PASSWORD:
             if not hmac.compare_digest("".join(form.get("code", "").upper().split()).encode(), setup["code"].encode()):
-                problems.append("That isn't the setup code. It's in the container's log.")
+                problems.append("That isn't the setup code." + ("" if FROM_SHARES else " It's in the container's log."))
             if len(pw) < MIN_PASSWORD:
                 problems.append("The password needs at least %d characters." % MIN_PASSWORD)
             elif pw != form.get("password2", ""):
@@ -93,8 +94,8 @@ def setup_page():
             set_setting("setup_done", "1")
             setup.update(needed=False, code="")
             log.info("setup finished")
-            return redirect("/admin/welcome")
-    return render_template("setup.html", problems=problems, env_password=bool(ADMIN_PASSWORD), docs=look_at_docs(),
+            return redirect("/admin/shares" if FROM_SHARES and not raw and not look_at_docs()["files"] else "/admin/welcome")
+    return render_template("setup.html", problems=problems, env_password=bool(ADMIN_PASSWORD), docs=look_at_docs(), from_shares=FROM_SHARES,
                            min_password=MIN_PASSWORD, form=form, posted=request.method == "POST", use=used_for()), 400 if problems else 200
 
 

@@ -25,6 +25,14 @@ Open http://localhost:8080 and answer the few questions on the setup page. If it
 
 **Unraid:** put [unraid/fetchthing.xml](unraid/fetchthing.xml) in `/boot/config/plugins/dockerMan/templates-user/`, then choose it under **Docker → Add Container → Template**. For a server without internet, `unraid/make_offline.sh` makes a zip with everything in it.
 
+**Proxmox:** paste this into the Proxmox shell (your server, then **Shell**):
+
+```
+bash -c "$(curl -fsSL https://raw.githubusercontent.com/aesixdev/fetchthing/main/proxmox/install.sh)"
+```
+
+It adds a small Debian VM with fetchthing in it and changes nothing else, then shows the address and the setup code. Add your file server or NAS on the **Network shares** page (Windows and Samba shares). To choose the storage, VLAN, a fixed address or the size, add options at the end, such as `-- --storage local-zfs --vlan 20`. `-- --help` lists them all.
+
 The published image is for Intel and AMD computers.
 
 ## Keep it on your own network

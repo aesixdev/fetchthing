@@ -11,7 +11,8 @@
     <section>
       <h2>Make it yours</h2>
       <label>Setup code <input type="text" name="code" value="{{ form.code }}" autocomplete="off" required></label>
-      <p class="muted">It's in fetchthing's log. On Unraid: Docker tab, click fetchthing's icon, then Logs. Elsewhere: <code>docker compose logs fetchthing</code>.</p>
+      {% if from_shares %}<p class="muted">The install command showed it at the end. To see it again, log in on the VM's Console and run <code>fetchthing code</code>.</p>
+      {% else %}<p class="muted">It's in fetchthing's log. On Unraid: Docker tab, click fetchthing's icon, then Logs. Elsewhere: <code>docker compose logs fetchthing</code>.</p>{% endif %}
       <label>New password <input type="password" name="password" minlength="{{ min_password }}" autocomplete="new-password" required></label>
       <label>Same again <input type="password" name="password2" autocomplete="new-password" required></label>
       <p class="muted">For the Manage pages. Searching doesn't ask for it.</p>
@@ -23,6 +24,8 @@
       <p class="good">✓ Found {{ "more than " if docs.more }}{{ "{:,}".format(docs.files) }} file{{ "" if docs.files == 1 else "s" }}{% if docs.folders %} in
         {% for f in docs.folders %}<b>{{ f }}</b>{{ ", " if not loop.last }}{% endfor %}{% if docs.extra %} and {{ docs.extra }} more folders{% endif %}{% endif %}.</p>
       <p class="muted">fetchthing can only read them, never change them. You can add network shares afterwards.</p>
+      {% elif from_shares %}
+      <p>Next, you'll add your file server or NAS, so fetchthing can search the files on it.</p>
       {% else %}
       <p class="warn">There are no files in the folder fetchthing was given. If that's a mistake, change the <b>Files to search</b> path
         in the container's settings (on Unraid: Docker tab, fetchthing's icon, Edit). You can also go on and add a network share afterwards.</p>
