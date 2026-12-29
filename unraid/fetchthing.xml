@@ -1,0 +1,25 @@
+<?xml version="1.0"?>
+<Container version="2">
+  <Name>fetchthing</Name>
+  <Repository>ghcr.io/aesixdev/fetchthing:latest</Repository>
+  <Registry>https://ghcr.io</Registry>
+  <Network>bridge</Network>
+  <Shell>bash</Shell>
+  <ExtraParams>--restart unless-stopped</ExtraParams>
+  <Privileged>false</Privileged>
+  <Support>https://github.com/aesixdev/fetchthing/issues</Support>
+  <Project>https://github.com/aesixdev/fetchthing</Project>
+  <Overview>Search your own files like the web: notes, configs, manuals, PDFs, Office files, code and zips. fetchthing reads the text inside them, including scanned pages, and only ever reads: your files are never changed. Choose the share to search and a password, then open the WebUI to finish.</Overview>
+  <Category>Productivity: Tools:Utilities</Category>
+  <WebUI>http://[IP]:[PORT:8080]/</WebUI>
+  <Icon>https://raw.githubusercontent.com/aesixdev/fetchthing/main/static/logo/icon-180.png</Icon>
+  <Config Name="Files to search" Target="/docs" Default="" Mode="ro" Description="The share or folder to search, such as /mnt/user/documents. Its folders become the sections you can search in. fetchthing can only read it." Type="Path" Display="always" Required="true" Mask="false"/>
+  <Config Name="Manage password" Target="ADMIN_PASSWORD" Default="" Mode="" Description="Asked for on the setup and Manage pages. Searching doesn't need it. The username can be anything." Type="Variable" Display="always" Required="true" Mask="true"/>
+  <Config Name="Web port" Target="8080" Default="8085" Mode="tcp" Description="Open fetchthing at this port." Type="Port" Display="always" Required="true" Mask="false"/>
+  <Config Name="App data" Target="/data" Default="/mnt/user/appdata/fetchthing" Mode="rw" Description="The search index, tags and settings." Type="Path" Display="advanced" Required="true" Mask="false"/>
+  <Config Name="Uploads" Target="/uploads" Default="/mnt/user/appdata/fetchthing-uploads" Mode="rw" Description="Files added on fetchthing's own Upload and Scan pages." Type="Path" Display="advanced" Required="true" Mask="false"/>
+  <Config Name="Inbox" Target="/inbox" Default="/mnt/user/appdata/fetchthing-inbox" Mode="rw" Description="Files dropped in here are sorted into Uploads." Type="Path" Display="advanced" Required="true" Mask="false"/>
+  <Config Name="AI overview" Target="OVERVIEW" Default="0|1" Mode="" Description="1 turns on short answers written by an AI model. It needs an Ollama server: fill in its address below." Type="Variable" Display="advanced" Required="false" Mask="false"/>
+  <Config Name="Ollama address" Target="OLLAMA_URL" Default="http://127.0.0.1:11434" Mode="" Description="Only used when AI overview is 1, such as http://192.168.1.10:11434." Type="Variable" Display="advanced" Required="false" Mask="false"/>
+  <Config Name="Minutes between checks" Target="REINDEX_MINUTES" Default="15" Mode="" Description="New files usually show up within seconds. This is the backup check for ones that were missed." Type="Variable" Display="advanced" Required="false" Mask="false"/>
+</Container>

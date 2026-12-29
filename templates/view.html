@@ -1,0 +1,243 @@
+{% extends "base.html" %}
+{% block title %}{{ name }} - fetchthing{% endblock %}
+{% block body %}
+{% set highlight = prefs.highlight and mode in ["html", "text", "code", "docx", "slides", "sheets", "zip"] %}
+<div class="bar">
+  {% with size = "small" %}{% include "_logo.html" %}{% endwith %}
+  <span class="name">{{ rel }}</span>
+  {% if in_zip %}<a class="small" href="{{ in_zip.url }}">&lsaquo; All files in {{ in_zip.name }}</a>{% if in_zip.note %} <span class="muted small">({{ in_zip.note }})</span>{% endif %}{% endif %}
+  <span class="nav">
+    {% if highlight %}
+    <span id="count">no matches</span>
+    <button id="prev" title="Previous match (Shift+N)">&#9650;</button>
+    <button id="next" title="Next match (N)">&#9660;</button>
+    {% endif %}
+    {% if not in_zip %}
+    <details class="tagbox">
+      <summary>Tags{% if tag_count %} ({{ tag_count }}){% endif %}</summary>
+      <div class="tagpanel">
+        <form method="post" action="/admin/tags">
+          <input type="hidden" name="target" value="{{ rel }}">
+          <input type="hidden" name="back" value="{{ request.full_path }}">
+          <label>Tags for this file <span class="muted">(separate with commas)</span>
+            <input type="text" name="tags" value="{{ file_tags | join(', ') }}" placeholder="{{ names.tags2 }}"></label>
+          <button type="submit">Save</button>
+        </form>
+        {% for folder, tags in folder_tags %}
+        <p class="muted">From folder <b>{{ folder.rstrip("/") }}</b>: {{ tags | join(", ") }}</p>
+        {% endfor %}
+        <p class="muted">Tags are search keywords. They're stored by fetchthing, never in the file. Tag whole folders in <a href="/admin?tab=browse&path={{ rel.rsplit('/', 1)[0] | urlencode if '/' in rel else '' }}">Manage → Browse</a>.</p>
+      </div>
+    </details>
+    <a href="{{ raw_url }}" target="_blank">Open original</a>
+    {% endif %}
+    <a href="{{ raw_url }}" download>Download</a>
+  </span>
+</div>
+
+{% if copy %}
+  <p class="copynote">This is a readable copy of the text. <a href="{{ raw_url }}" download>Download</a> gives you the original file.</p>
+{% endif %}
+{% if mode == "pdf" %}
+  <iframe class="frame" src="{{ viewer }}" allow="fullscreen"></iframe>
+{% elif mode == "preparing" %}
+  <meta http-equiv="refresh" content="2">
+  <div class="notice">
+    <p>Preparing a preview of <b>{{ name }}</b>…</p>
+    <p class="muted">This only happens the first time a file is opened. Big files can take a minute.</p>
+    <p class="muted"><a href="?{{ {'q': q, 'text': 1} | urlencode }}">Show the text only instead</a></p>
+  </div>
+{% elif mode == "failed" %}
+  <div class="notice">
+    <p>fetchthing couldn't show this file ({{ error }}).</p>
+    <p>{% if text_fallback %}<a href="?{{ {'q': q, 'text': 1} | urlencode }}">Show the text only</a>, or
+      {% endif %}<a href="{{ raw_url }}" download>download the original</a> to open it in its own program.</p>
+  </div>
+{% elif mode == "html" %}
+  <iframe id="doc" class="frame" src="{{ raw_url }}" sandbox="allow-same-origin"></iframe>
+{% elif mode == "docx" %}
+  <div id="doc" class="docx">{{ body | safe }}</div>
+{% elif mode == "slides" %}
+  <div id="doc" class="slides">
+    {% for s in slides %}
+    <section class="slide" id="slide-{{ s.n }}">
+      <div class="slide-no">Slide {{ s.n }}</div>
+      {% for line in s.lines %}<p>{{ line }}</p>{% else %}<p class="muted">(no text)</p>{% endfor %}
+      {% if s.notes %}<div class="notes"><b>Notes:</b> {{ s.notes }}</div>{% endif %}
+    </section>
+    {% endfor %}
+  </div>
+{% elif mode == "code" %}
+  <style>{{ code_css | safe }}</style>
+  <pre id="doc" class="text code">{{ body_html | safe }}</pre>
+{% elif mode == "zip" %}
+  <div id="doc" class="zip">
+    <p class="zip-sum">{{ files | length }} file{{ "" if files | length == 1 else "s" }}, {{ total_size | size }} unpacked.
+      {% if more > 0 %}{{ more }} more not listed.{% endif %}
+      <a href="{{ raw_url }}" download>Download the zip</a></p>
+    {% for f in files %}
+    <section class="zfile" id="slide-{{ f.n }}">
+      <div class="zrow">
+        <span class="ztype">{{ f.type }}</span>
+        <span class="zname"><span class="muted">{{ f.dir }}</span><b>{{ f.name }}</b></span>
+        <span class="muted small">{{ f.size | size }} · {{ f.date }}</span>
+        <span class="zact">{% if f.open %}<a href="{{ f.open }}" target="_blank" rel="noopener">Open</a>{% endif %}
+          <a href="{{ f.download }}">Download</a></span>
+      </div>
+      {% if f.text %}
+      <details {{ "open" if target_page == f.n or files | length == 1 }}><summary class="muted small">Text</summary>
+        <pre class="text">{{ f.text }}</pre>
+        {% if f.cut %}<p class="muted small">Only the start is shown here; all of it is searchable. Download it to see the rest.</p>{% endif %}
+      </details>
+      {% elif f.why %}<div class="muted small">Not searchable inside: {{ f.why }}. Its name is.</div>{% endif %}
+    </section>
+    {% endfor %}
+  </div>
+{% elif mode == "sheets" %}
+  <div id="doc" class="sheets">
+    {% for name, rows, total in sheets %}
+    <h2>{{ name }}</h2>
+    {% if rows %}
+    <div class="sheet-wrap"><table class="sheet">
+      {% for row in rows %}<tr><th>{{ loop.index }}</th>{% for v in row %}<td>{{ v }}</td>{% endfor %}</tr>
+      {% endfor %}
+    </table></div>
+    {% if total > rows | length %}<p class="muted">Showing the first {{ rows | length }} of {{ total }} rows. All rows are searchable; download the file to see the rest.</p>{% endif %}
+    {% else %}<p class="muted">(empty sheet)</p>{% endif %}
+    {% endfor %}
+  </div>
+{% else %}
+  <pre id="doc" class="text">{{ body }}</pre>
+{% endif %}
+
+{% if highlight %}
+<script>
+// Highlighting is done here in the page only; the original file is never touched.
+const terms = {{ terms | tojson }};
+const jump = {{ prefs.jump | tojson }};
+const targetPage = {{ target_page | tojson }};
+
+function termPattern(t) {
+  // Phrase: words in order with any gap between them. Single word: also match
+  // simple word endings, since the index matches "running" for "run".
+  const words = t.split(/\s+/).map(w => w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
+  if (words.length > 1) return words.join("\\W+");
+  let w = words[0];
+  const stem = w.replace(/(ing|ed|es|s|ly|er)$/i, "");
+  if (stem.length >= 3) w = stem;
+  return "\\b" + w + "\\w*";
+}
+
+function highlight(root) {
+  if (!terms.length || !root) return [];
+  const doc = root.ownerDocument;
+  const res = terms.map(t => new RegExp(termPattern(t), "gi"));
+  const any = new RegExp(terms.map(termPattern).join("|"), "gi");
+  const walker = doc.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
+    acceptNode: n => /^(SCRIPT|STYLE|NOSCRIPT)$/.test(n.parentNode.nodeName)
+      ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT
+  });
+  const nodes = [];
+  while (walker.nextNode()) nodes.push(walker.currentNode);
+
+  const marks = [];
+  let offset = 0;
+  for (const node of nodes) {
+    const text = node.nodeValue;
+    any.lastIndex = 0;
+    let m, last = 0, frag = null;
+    while ((m = any.exec(text)) !== null) {
+      if (!m[0]) { any.lastIndex++; continue; }
+      frag = frag || doc.createDocumentFragment();
+      frag.appendChild(doc.createTextNode(text.slice(last, m.index)));
+      const mark = doc.createElement("mark");
+      mark.className = "ft-hit";
+      mark.textContent = m[0];
+      frag.appendChild(mark);
+      const term = res.findIndex(r => { r.lastIndex = 0; return r.test(m[0]); });
+      marks.push({ el: mark, term, pos: offset + m.index });
+      last = m.index + m[0].length;
+    }
+    if (frag) {
+      frag.appendChild(doc.createTextNode(text.slice(last)));
+      node.parentNode.replaceChild(frag, node);
+    }
+    offset += text.length;
+  }
+  return marks;
+}
+
+// The most relevant spot = the match with the most different search terms near it.
+function bestIndex(marks) {
+  let best = 0, bestScore = -1;
+  for (let i = 0; i < marks.length; i++) {
+    const seen = new Set();
+    for (let j = i; j < marks.length && marks[j].pos - marks[i].pos < 400; j++) seen.add(marks[j].term);
+    if (seen.size > bestScore) { bestScore = seen.size; best = i; }
+  }
+  return best;
+}
+
+function setup(root) {
+  const marks = highlight(root);
+  const count = document.getElementById("count");
+  let cur = -1;
+  function go(i) {
+    if (!marks.length) return;
+    if (cur >= 0) marks[cur].el.classList.remove("ft-cur");
+    cur = (i + marks.length) % marks.length;
+    marks[cur].el.classList.add("ft-cur");
+    const closed = marks[cur].el.closest("details");  // a file inside a zip: open its text
+    if (closed) closed.open = true;
+    marks[cur].el.scrollIntoView({ block: "center" });
+    count.textContent = (cur + 1) + " of " + marks.length;
+  }
+  document.getElementById("next").onclick = () => go(cur + 1);
+  document.getElementById("prev").onclick = () => go(cur - 1);
+  const keys = e => {
+    if (/^(INPUT|TEXTAREA|SELECT|BUTTON)$/.test(e.target.tagName)) return;  // typing, not navigating
+    if (e.key === "n" || e.key === "Enter") go(cur + 1);
+    if (e.key === "N" || e.key === "p") go(cur - 1);
+  };
+  document.addEventListener("keydown", keys);
+  if (root.ownerDocument !== document) root.ownerDocument.addEventListener("keydown", keys);
+  if (!marks.length) return;
+  if (!jump) { count.textContent = marks.length + " matches"; return; }
+  // the search said which slide matched best: start at its first match
+  const slide = targetPage && document.getElementById("slide-" + targetPage);
+  const inSlide = slide ? marks.findIndex(m => slide.contains(m.el)) : -1;
+  go(inSlide >= 0 ? inSlide : bestIndex(marks));
+}
+
+const docEl = document.getElementById("doc");
+if (docEl.tagName === "IFRAME") {
+  docEl.addEventListener("load", () => {
+    const d = docEl.contentDocument;
+    const style = d.createElement("style");
+    style.textContent = "mark.ft-hit{background:#ffeb3b;color:inherit}mark.ft-cur{background:#ff9632}";
+    d.head ? d.head.appendChild(style) : d.documentElement.appendChild(style);
+    setup(d.body);
+  });
+} else {
+  setup(docEl);
+}
+</script>
+{% endif %}
+<script>
+// "Recently opened" on the home page: kept in this browser only
+(function () {
+  try {
+    var key = "fetchthing-recent", list = JSON.parse(localStorage.getItem(key) || "[]");
+    var params = new URLSearchParams(location.search), keep = new URLSearchParams();
+    ["n", "page"].forEach(function (k) { if (params.get(k)) keep.set(k, params.get(k)); });
+    var url = location.pathname + (keep.toString() ? "?" + keep : "");
+    var id = location.pathname + (params.get("n") ? "?n=" + params.get("n") : "");
+    list = list.filter(function (e) { return e.id !== id; });
+    list.unshift({ id: id, url: url, name: {{ name | tojson }}, where: {{ (rel.rsplit("/", 1)[0] if "/" in rel else "") | tojson }},
+                   page: {{ (target_page or none) | tojson }}, label: {{ ("Slide" if rel.lower().endswith((".pptx", ".ppt")) else "Page") | tojson }},
+                   at: Date.now() });
+    localStorage.setItem(key, JSON.stringify(list.slice(0, 40)));
+  } catch (e) {}
+})();
+</script>
+{% endblock %}

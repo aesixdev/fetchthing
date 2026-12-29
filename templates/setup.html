@@ -1,0 +1,47 @@
+{% extends "base.html" %}
+{% block title %}Set up fetchthing{% endblock %}
+{% block body %}
+<header class="top">{% with size = "small" %}{% include "_logo.html" %}{% endwith %}<span class="muted">Setup</span></header>
+<main class="admin setup">
+  <h1>Welcome</h1>
+  <p>A few choices and fetchthing is ready. You can change them all later in Manage.</p>
+  {% for p in problems %}<p class="warn">{{ p }}</p>{% endfor %}
+  <form method="post" action="/setup" enctype="multipart/form-data">
+    {% if not env_password %}
+    <section>
+      <h2>Make it yours</h2>
+      <label>Setup code <input type="text" name="code" value="{{ form.code }}" autocomplete="off" required></label>
+      <p class="muted">It's in fetchthing's log. On Unraid: Docker tab, click fetchthing's icon, then Logs. Elsewhere: <code>docker compose logs fetchthing</code>.</p>
+      <label>New password <input type="password" name="password" minlength="{{ min_password }}" autocomplete="new-password" required></label>
+      <label>Same again <input type="password" name="password2" autocomplete="new-password" required></label>
+      <p class="muted">For the Manage pages. Searching doesn't ask for it.</p>
+    </section>
+    {% endif %}
+    <section>
+      <h2>Your files</h2>
+      {% if docs.files %}
+      <p class="good">✓ Found {{ "more than " if docs.more }}{{ "{:,}".format(docs.files) }} file{{ "" if docs.files == 1 else "s" }}{% if docs.folders %} in
+        {% for f in docs.folders %}<b>{{ f }}</b>{{ ", " if not loop.last }}{% endfor %}{% if docs.extra %} and {{ docs.extra }} more folders{% endif %}{% endif %}.</p>
+      <p class="muted">fetchthing can only read them, never change them. You can add network shares afterwards.</p>
+      {% else %}
+      <p class="warn">There are no files in the folder fetchthing was given. If that's a mistake, change the <b>Files to search</b> path
+        in the container's settings (on Unraid: Docker tab, fetchthing's icon, Edit). You can also go on and add a network share afterwards.</p>
+      {% endif %}
+    </section>
+    <section>
+      <h2>Start</h2>
+      <label class="check"><input type="radio" name="start" value="new"{{ " checked" if form.start != "restore" }}> As a new fetchthing</label>
+      <label class="check"><input type="radio" name="start" value="restore"{{ " checked" if form.start == "restore" }}> From a backup of another one</label>
+      <div class="only-restore"><label>Backup file <input type="file" name="backup" accept=".json,application/json"></label></div>
+      <div class="only-new">
+        <label>Used for <select name="use">
+          <option value="homelab"{{ " selected" if (form.use or use) == "homelab" }}>Homelab: configs, notes, manuals</option>
+          <option value="education"{{ " selected" if (form.use or use) == "education" }}>Education: classes, slides, labs</option></select></label>
+        <label class="check"><input type="checkbox" name="hide_secrets" value="1"{{ " checked" if not posted or form.hide_secrets }}>
+          Hide secrets: keep passwords and keys found in your files out of search</label>
+      </div>
+    </section>
+    <p><button type="submit" class="btn primary">Finish</button></p>
+  </form>
+</main>
+{% endblock %}

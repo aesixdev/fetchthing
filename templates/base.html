@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{% block title %}fetchthing{% endblock %}</title>
+<link rel="icon" href="/static/logo/favicon.ico" sizes="32x32">
+<link rel="icon" href="/static/logo/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/static/logo/icon-180.png">
+<link rel="stylesheet" href="/static/style.css">
+{% if prefs.theme == "fetchthing" %}<link rel="stylesheet" href="/static/fetchthing.css">
+{% endif %}</head>
+<body data-theme="{{ prefs.theme }}" class="{{ 'dark' if prefs.mode == 'dark' }}">
+{% if prefs.mode == "auto" %}
+<script>
+  // follow the system's light/dark setting, live
+  (function () {
+    var mq = window.matchMedia("(prefers-color-scheme: dark)");
+    function apply() { document.body.classList.toggle("dark", mq.matches); }
+    apply();
+    mq.addEventListener ? mq.addEventListener("change", apply) : mq.addListener(apply);
+  })();
+</script>
+{% endif %}
+{% block body %}{% endblock %}
+<script src="/static/suggest.js" defer></script>
+</body>
+</html>

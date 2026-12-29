@@ -1,0 +1,109 @@
+{% extends "base.html" %}
+{% block title %}{{ q or scope or "All" }} - fetchthing Images{% endblock %}
+{% block body %}
+<header class="top">
+  {% with size = "small" %}{% include "_logo.html" %}{% endwith %}
+  <form action="/images" method="get" class="searchrow">
+    <input class="box" type="text" name="q" value="{{ q }}" autocomplete="off" aria-label="Search images">
+    {% include "_scope.html" %}
+  </form>
+  <nav class="links">{% with here = "images" %}{% include "_links.html" %}{% endwith %}</nav>
+</header>
+{% with current = "images" %}{% include "_tabs.html" %}{% endwith %}
+<main class="images">
+  {% if not q and not scope %}
+    <p class="stats">Search for pictures in your {{ names["in"] }}: {{ names.find }}.
+      {{ count }} pictures found so far{% if reading %}, still reading {{ reading }} document{{ "" if reading == 1 else "s" }}{% endif %}.</p>
+  {% else %}
+    <p class="stats">About {{ total }} picture{{ "" if total == 1 else "s" }}{% if scope %} in <b>{{ scope }}</b>{% endif %} ({{ secs }} seconds)
+      {% if reading %}· still reading pictures from {{ reading }} document{{ "" if reading == 1 else "s" }}{% endif %}</p>
+    {% if images %}
+    <div class="igrid" id="igrid">
+      {% include "_tiles.html" %}
+      <span class="ifill"></span>
+    </div>
+    <p class="imore"><button type="button" id="imore" {{ "hidden" if not more }}>More images</button></p>
+    {% else %}
+    <p>No pictures{% if q %} match <b>{{ q }}</b>{% endif %}{% if scope %} in {{ scope }} (<a href="/images?q={{ q | urlencode }}">search everywhere</a>){% endif %}.
+      Pictures are found by the words on their slide or next to them in a document.</p>
+    {% endif %}
+  {% endif %}
+</main>
+
+<aside class="ipanel" id="ipanel" hidden aria-label="Picture">
+  <div class="ipanel-top">
+    <span class="ipanel-name" id="ip-name"></span>
+    <button type="button" class="ipanel-x" id="ip-close" aria-label="Close">✕</button>
+  </div>
+  <a id="ip-imglink" target="_blank" rel="noopener"><img id="ip-img" alt=""></a>
+  <div class="ipanel-meta">
+    <div class="crumb" id="ip-folder"></div>
+    <div class="ipanel-title" id="ip-title"></div>
+    <div class="snippet" id="ip-snip"></div>
+    <div class="ipanel-btns">
+      <a class="btn primary" id="ip-open" {% if prefs.new_tab %}target="_blank" rel="noopener"{% endif %}>Open <span id="ip-where">document</span></a>
+      <a class="btn" id="ip-full" target="_blank" rel="noopener">Full size</a>
+      <span class="muted small" id="ip-size"></span>
+    </div>
+    <p class="muted small">← → for the previous and next picture, Esc to close.</p>
+  </div>
+</aside>
+
+<script>
+(function () {
+  var grid = document.getElementById("igrid"), panel = document.getElementById("ipanel");
+  if (!grid) return;
+  var current = null;
+  function $(id) { return document.getElementById(id); }
+  function tiles() { return Array.prototype.slice.call(grid.querySelectorAll(".itile")); }
+  function show(t) {
+    if (current) current.classList.remove("sel");
+    current = t; t.classList.add("sel");
+    $("ip-img").src = t.querySelector("img").src;          // the thumbnail right away…
+    var big = new Image();                                  // …then the large copy
+    big.onload = function () { if (current === t) $("ip-img").src = big.src; };
+    big.src = t.dataset.full;
+    $("ip-imglink").href = t.dataset.full; $("ip-full").href = t.dataset.full;
+    $("ip-name").textContent = t.dataset.name;
+    $("ip-folder").textContent = t.dataset.folder || "/";
+    $("ip-title").textContent = t.dataset.title || "";
+    var snip = t.querySelector(".isnip").innerHTML;
+    $("ip-snip").innerHTML = snip.replace(/<[^>]+>/g, "").trim() === (t.dataset.title || "").trim() ? "" : snip;
+    $("ip-where").textContent = t.dataset.where ? t.dataset.where.toLowerCase() : "document";
+    $("ip-open").href = t.getAttribute("href");
+    $("ip-size").textContent = t.dataset.size + " px";
+    panel.hidden = false; document.body.classList.add("ipanel-open");
+    t.scrollIntoView({block: "nearest"});
+  }
+  function close() { panel.hidden = true; document.body.classList.remove("ipanel-open"); if (current) current.classList.remove("sel"); current = null; }
+  grid.addEventListener("click", function (e) {
+    var t = e.target.closest(".itile");
+    if (!t || e.ctrlKey || e.metaKey || e.shiftKey || e.button !== 0) return;  // modified clicks open the document
+    e.preventDefault();
+    current === t ? close() : show(t);
+  });
+  $("ip-close").addEventListener("click", close);
+  document.addEventListener("keydown", function (e) {
+    if (!current || e.target.tagName === "INPUT" || e.target.tagName === "SELECT") return;
+    var all = tiles(), i = all.indexOf(current);
+    if (e.key === "Escape") close();
+    else if (e.key === "ArrowRight" && i < all.length - 1) { e.preventDefault(); show(all[i + 1]); }
+    else if (e.key === "ArrowLeft" && i > 0) { e.preventDefault(); show(all[i - 1]); }
+  });
+  var more = $("imore");
+  more.addEventListener("click", function () {
+    var at = grid.querySelector(".imore-at");
+    if (!at) { more.hidden = true; return; }
+    var url = new URL(location.href);
+    url.searchParams.set("page", at.dataset.next); url.searchParams.set("more", "1");
+    more.disabled = true;
+    fetch(url).then(function (r) { return r.text(); }).then(function (html) {
+      at.remove();
+      grid.querySelector(".ifill").insertAdjacentHTML("beforebegin", html);
+      more.disabled = false;
+      more.hidden = !grid.querySelector(".imore-at");
+    });
+  });
+})();
+</script>
+{% endblock %}

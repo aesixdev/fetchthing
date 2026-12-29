@@ -1,0 +1,28 @@
+services:
+  fetchthing:
+    image: ghcr.io/aesixdev/fetchthing:latest
+    # build: .                       # to build it yourself, remove "image" above and use this
+    restart: unless-stopped
+    ports:
+      - "8080:8080"
+    volumes:
+      - ./docs:/docs:ro              # what to search; change ./docs to your folder. Read-only: it's never changed
+      # - fileserver:/docs:ro       # or a file server's share: use this line instead, and fill in the bottom
+      - ./uploads:/uploads           # files added on the Upload and Scan notes pages
+      - ./inbox:/inbox               # drop files here and they're sorted into collections
+      - fetchthing-data:/data        # the search index, tags and settings
+    environment:
+      TZ: Etc/UTC                    # your time zone, such as America/New_York
+      # ADMIN_PASSWORD: ""           # for the Manage page; without it, the setup page has you choose one
+      REINDEX_MINUTES: "60"          # changes are seen right away; this is the backup check
+      # OVERVIEW: "1"                # AI overviews, from your own Ollama server
+      # OLLAMA_URL: "http://192.168.1.10:11434"
+
+volumes:
+  fetchthing-data:
+  # fileserver:
+  #   driver: local
+  #   driver_opts:
+  #     type: cifs                 # Windows / Samba share
+  #     device: "//192.168.1.10/SharedDocs"
+  #     o: "username=YOURUSER,password=YOURPASS,ro,vers=3.0"

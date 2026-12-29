@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Document viewer</title>
+<link rel="stylesheet" href="/static/office.css">
+</head>
+<body>
+<div id="tools">
+  <button id="side" title="Show or hide the small slides" aria-label="Small slides">&#9707;</button>
+  <span id="place"><button id="up" title="Previous slide (&uarr;)">&#9650;</button><button id="down" title="Next slide (&darr;)">&#9660;</button>
+    <input id="num" inputmode="numeric" aria-label="Slide number"> <span id="of"></span></span>
+  <span id="matches" hidden><button id="mprev" title="Previous match (Shift+N)">&lsaquo;</button><span id="mcount"></span><button id="mnext" title="Next match (N)">&rsaquo;</button></span>
+  <span class="gap"></span>
+  <span><button id="out" title="Smaller (&minus;)">&minus;</button><button id="fit" title="Fit (0)">Fit</button><button id="in" title="Bigger (+)">+</button></span>
+  <button id="notes" hidden title="Speaker notes">Notes</button>
+  <button id="present" title="Full screen (F)">Present</button>
+</div>
+<div id="main">
+  <div id="thumbs"></div>
+  <div id="pages" tabindex="0"><div id="msg">Opening&hellip;</div></div>
+</div>
+<script src="/static/vendor/office/jszip.min.js" defer></script>
+<script src="/static/vendor/office/docx-preview.js" defer></script>
+<script type="module" src="/static/office.js"></script>
+</body>
+</html>

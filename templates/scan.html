@@ -1,0 +1,262 @@
+{% extends "base.html" %}
+{% block title %}Scan notes - fetchthing{% endblock %}
+{% block body %}
+{% include "_admin_nav.html" %}
+<main class="admin scan">
+  <h1 class="pagetitle">Scan notes</h1>
+  {% if not protected %}
+  <p class="warn">Anyone who can open this page can upload and delete uploads. Set <code>ADMIN_PASSWORD</code> to require a password.</p>
+  {% endif %}
+  <p class="muted">Take a photo of each page, or pick photos you already have. fetchthing finds the page in each photo,
+    straightens it, cleans it up and makes one PDF. Tap a page to fix its corners.
+    Search finds it by its <b>name</b>, {{ names.one }} and tags, so name it after what's in it.</p>
+  {% if not autocrop %}<p class="warn">OpenCV isn't installed, so pages aren't found and straightened automatically. Drag the corners yourself.</p>{% endif %}
+
+  <div class="scan-add">
+    <label class="btn primary"><input type="file" accept="image/*" capture="environment" id="take" hidden>📷 Take photo</label>
+    <label class="btn"><input type="file" accept="image/*,.heic,.heif" multiple id="pick" hidden>🖼️ Choose photos</label>
+    <span class="muted small" id="count"></span>
+  </div>
+  <p id="msg" class="warn" hidden></p>
+
+  <div id="pages" class="scan-pages"></div>
+  <p id="empty" class="scan-empty muted">No pages yet. On a phone, <b>Take photo</b> opens the camera: take one page, then tap it again for the next.
+    Lay the page flat on a darker surface, fill most of the photo with it, and avoid your own shadow.</p>
+
+  <form id="saveform" class="scan-save" hidden>
+    <label>Name <span class="muted small">what you'll search for</span>
+      <input type="text" id="name" required placeholder="e.g. STP and RSTP port states"></label>
+    <label>Save to <input type="text" id="place" list="places" placeholder="Empty: sort it for me"></label>
+    <datalist id="places">{% for p in places %}<option value="{{ p }}">{% endfor %}</datalist>
+    <label>Tags <input type="text" id="tags" placeholder="optional, {{ names.tags }}"></label>
+    <label>Look <select id="mode">
+      <option value="clean">Clean (black and white)</option>
+      <option value="color">Color (keeps pens and highlighters)</option>
+      <option value="photo">Photo (as taken)</option>
+    </select></label>
+    {% if ocr %}<label class="check"><span><input type="checkbox" id="ocr"> Read printed text too</span>
+      <span class="muted small">for typed handouts; handwriting mostly can't be read</span></label>{% endif %}
+    <div class="scan-save-row">
+      <button type="submit" class="btn primary" id="save">Save as PDF</button>
+      <button type="button" class="btn" id="clear">Start over</button>
+    </div>
+  </form>
+  <p id="status" class="flash" hidden></p>
+</main>
+
+<div id="editor" class="scan-editor" hidden>
+  <div class="scan-editor-bar">
+    <button type="button" class="btn" id="ed-full">No crop</button>
+    <button type="button" class="btn" id="ed-auto">Auto</button>
+    <span class="scan-editor-hint muted small">Drag the dots to the page's corners</span>
+    <button type="button" class="btn" id="ed-cancel">Cancel</button>
+    <button type="button" class="btn primary" id="ed-done">Done</button>
+  </div>
+  <div class="scan-stage">
+    <div class="scan-frame" id="ed-frame">
+      <img id="ed-img" alt="">
+      <svg viewBox="0 0 1 1" preserveAspectRatio="none"><polygon id="ed-poly"></polygon></svg>
+      <div class="scan-handle"></div><div class="scan-handle"></div><div class="scan-handle"></div><div class="scan-handle"></div>
+    </div>
+  </div>
+</div>
+
+<script>
+(function () {
+  var KEY = "fetchthing-scan";
+  var $ = function (id) { return document.getElementById(id); };
+  var S = load();
+  var uploading = 0, busy = false;
+
+  function newId() {  // works on plain http too (crypto.randomUUID needs https)
+    var a = new Uint8Array(16); crypto.getRandomValues(a);
+    return Array.prototype.map.call(a, function (b) { return ("0" + b.toString(16)).slice(-2); }).join("");
+  }
+  function fresh() { return { sid: newId(), pages: [], name: "", place: "", tags: "", mode: "clean",
+                              ocr: {{ "true" if ocr_default else "false" }} }; }
+  function load() {
+    try { var s = JSON.parse(localStorage.getItem(KEY)); if (s && s.sid && s.pages) return s; } catch (e) {}
+    return fresh();
+  }
+  function save() { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} }
+  function base(p) { return "/admin/scan/" + S.sid + "/" + p.id; }
+  function flat(c) { return c.map(function (pt) { return pt[0] + "," + pt[1]; }).join(","); }
+  function pageUrl(p, size) {
+    return base(p) + "/page.jpg?s=" + size + "&m=" + S.mode + "&r=" + (p.r || 0) + "&c=" + flat(p.c);
+  }
+  function say(text) { var m = $("msg"); m.textContent = text; m.hidden = !text; }
+
+  // ---- the list of pages
+  function render() {
+    var box = $("pages"); box.innerHTML = "";
+    S.pages.forEach(function (p, i) {
+      var card = document.createElement("div"); card.className = "scan-page";
+      card.innerHTML =
+        '<button type="button" class="scan-thumb" data-act="edit" title="Fix the corners"><img alt=""></button>' +
+        '<div class="scan-num">' + (i + 1) + (p.found === false ? ' <span title="The page wasn\'t found automatically: tap to set its corners">⚠</span>' : "") + '</div>' +
+        '<div class="scan-tools">' +
+        '<button type="button" data-act="left" title="Move earlier"' + (i ? "" : " disabled") + '>◀</button>' +
+        '<button type="button" data-act="rotate" title="Turn">⟳</button>' +
+        '<button type="button" data-act="del" title="Remove">✕</button>' +
+        '<button type="button" data-act="right" title="Move later"' + (i < S.pages.length - 1 ? "" : " disabled") + '>▶</button>' +
+        "</div>";
+      card.querySelector("img").src = pageUrl(p, 500);
+      card.addEventListener("click", function (e) {
+        var b = e.target.closest("button"); if (!b || b.disabled || busy) return;
+        act(b.getAttribute("data-act"), i);
+      });
+      box.appendChild(card);
+    });
+    for (var k = 0; k < uploading; k++) {
+      var ph = document.createElement("div"); ph.className = "scan-page loading";
+      ph.innerHTML = '<div class="scan-thumb"><span class="spinner"></span></div><div class="scan-num muted">sending…</div>';
+      box.appendChild(ph);
+    }
+    var n = S.pages.length;
+    $("empty").hidden = n > 0 || uploading > 0;
+    $("saveform").hidden = n === 0;
+    $("count").textContent = n ? n + " page" + (n === 1 ? "" : "s") : "";
+  }
+  function act(what, i) {
+    var p = S.pages[i];
+    if (what === "edit") return edit(i);
+    if (what === "rotate") p.r = ((p.r || 0) + 90) % 360;
+    if (what === "left" || what === "right") {
+      var j = what === "left" ? i - 1 : i + 1;
+      S.pages[i] = S.pages[j]; S.pages[j] = p;
+    }
+    if (what === "del") {
+      if (!confirm("Remove page " + (i + 1) + "?")) return;
+      S.pages.splice(i, 1);
+      fetch(base(p) + "/delete", { method: "POST" });
+    }
+    save(); render();
+  }
+
+  // ---- adding photos: each one is sent as soon as it's picked
+  var queue = Promise.resolve();
+  function addFiles(list) {
+    Array.prototype.forEach.call(list, function (f) {
+      uploading++;
+      queue = queue.then(function () { return send(f); }).then(function () { uploading--; render(); });
+    });
+    render();
+  }
+  function send(f) {
+    var fd = new FormData(); fd.append("photo", f, f.name || "photo.jpg");
+    return fetch("/admin/scan/" + S.sid + "/add", { method: "POST", body: fd })
+      .then(function (r) { return r.json().catch(function () { return { error: "the server said " + r.status }; }); })
+      .then(function (j) {
+        if (j.error) { say("Couldn't add " + (f.name || "that photo") + ": " + j.error); return; }
+        say("");
+        S.pages.push({ id: j.id, c: j.corners, a: j.corners, r: 0, found: j.found });
+        save();
+      })
+      .catch(function () { say("Couldn't send " + (f.name || "that photo") + ". Check the connection and try again."); });
+  }
+  $("take").addEventListener("change", function () { addFiles(this.files); this.value = ""; });
+  $("pick").addEventListener("change", function () { addFiles(this.files); this.value = ""; });
+
+  // ---- corner editor
+  var ed = { i: -1, c: null }, handles = document.querySelectorAll(".scan-handle");
+  function edit(i) {
+    ed.i = i; ed.c = S.pages[i].c.map(function (pt) { return pt.slice(); });
+    $("ed-img").src = base(S.pages[i]) + "/photo.jpg";
+    $("editor").hidden = false; document.body.classList.add("scan-editing");
+    draw();
+  }
+  function draw() {
+    $("ed-poly").setAttribute("points", ed.c.map(function (pt) { return pt[0] + "," + pt[1]; }).join(" "));
+    ed.c.forEach(function (pt, k) { handles[k].style.left = pt[0] * 100 + "%"; handles[k].style.top = pt[1] * 100 + "%"; });
+  }
+  function closeEditor() { $("editor").hidden = true; document.body.classList.remove("scan-editing"); ed.i = -1; }
+  Array.prototype.forEach.call(handles, function (h, k) {
+    h.addEventListener("pointerdown", function (e) {
+      e.preventDefault(); h.setPointerCapture(e.pointerId); h.classList.add("drag");
+    });
+    h.addEventListener("pointermove", function (e) {
+      if (!h.hasPointerCapture(e.pointerId)) return;
+      var r = $("ed-frame").getBoundingClientRect();
+      ed.c[k] = [Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)),
+                 Math.min(1, Math.max(0, (e.clientY - r.top) / r.height))].map(function (v) { return Math.round(v * 10000) / 10000; });
+      draw();
+    });
+    h.addEventListener("pointerup", function () { h.classList.remove("drag"); });
+  });
+  $("ed-full").onclick = function () { ed.c = [[0, 0], [1, 0], [1, 1], [0, 1]]; draw(); };
+  $("ed-auto").onclick = function () { var a = S.pages[ed.i].a; if (a) { ed.c = a.map(function (pt) { return pt.slice(); }); draw(); } };
+  $("ed-cancel").onclick = closeEditor;
+  $("ed-done").onclick = function () {
+    var p = S.pages[ed.i]; p.c = ed.c; p.found = true; save(); closeEditor(); render();
+  };
+
+  // ---- name, place, look
+  $("name").value = S.name || "";
+  if ($("ocr")) {
+    $("ocr").checked = !!S.ocr;
+    $("ocr").addEventListener("change", function () { S.ocr = this.checked; save(); });
+  }
+  $("place").value = S.place || ""; $("tags").value = S.tags || ""; $("mode").value = S.mode || "clean";
+  ["name", "place", "tags"].forEach(function (id) {
+    $(id).addEventListener("input", function () { S[id] = this.value; save(); });
+  });
+  $("mode").addEventListener("change", function () { S.mode = this.value; save(); render(); });
+  $("clear").onclick = function () {
+    if (!confirm("Throw away these " + S.pages.length + " pages and start over?")) return;
+    S.pages.forEach(function (p) { fetch(base(p) + "/delete", { method: "POST" }); });
+    S = fresh(); save(); $("name").value = ""; $("place").value = ""; $("tags").value = ""; render();
+  };
+
+  // ---- saving: the PDF is made in the background; show how far along it is
+  $("saveform").addEventListener("submit", function (e) {
+    e.preventDefault();
+    if (busy || uploading) { say(uploading ? "Wait for the photos to finish sending." : ""); return; }
+    busy = true; $("save").disabled = true; $("clear").disabled = true;
+    var st = $("status"); st.hidden = false; st.className = "flash"; st.textContent = "Starting…";
+    fetch("/admin/scan/" + S.sid + "/save", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ name: $("name").value, place: $("place").value, tags: $("tags").value, mode: S.mode,
+                             ocr: !!($("ocr") && $("ocr").checked),
+                             pages: S.pages.map(function (p) { return { id: p.id, c: p.c, r: p.r || 0 }; }) })
+    }).then(function (r) { return r.json(); }).then(function (j) {
+      if (j.error) throw new Error(j.error);
+      poll(j.job);
+    }).catch(function (err) { finish(); st.className = "warn"; st.textContent = "Couldn't save: " + err.message; });
+  });
+  function poll(job) {
+    fetch("/admin/scan/job/" + job).then(function (r) { return r.json(); }).then(function (j) {
+      var st = $("status");
+      if (j.state === "done") {
+        st.innerHTML = "";
+        st.appendChild(document.createTextNode(j.msg + " "));
+        var a = document.createElement("a");
+        a.href = j.view || "/admin?tab=inbox"; a.textContent = j.view ? "Open it" : "See where it went";
+        st.appendChild(a);
+        if (j.note) { var n = document.createElement("div"); n.className = "muted small"; n.textContent = j.note; st.appendChild(n); }
+        var keepOcr = S.ocr;
+        S = fresh(); S.place = $("place").value; S.ocr = keepOcr; save();  // the next notes are likely for the same class
+        $("name").value = ""; $("tags").value = "";
+        finish(); render();
+      } else if (j.state === "failed") {
+        st.className = "warn"; st.textContent = j.msg; finish();
+      } else {
+        st.textContent = j.msg; setTimeout(function () { poll(job); }, 1000);
+      }
+    }).catch(function () { setTimeout(function () { poll(job); }, 2000); });
+  }
+  function finish() { busy = false; $("save").disabled = false; $("clear").disabled = false; }
+
+  // ---- pages kept from before (e.g. the phone reloaded the tab after taking a photo)
+  if (S.pages.length) {
+    fetch("/admin/scan/" + S.sid + "/list").then(function (r) { return r.ok ? r.json() : { ids: [] }; }).then(function (j) {
+      var have = {}; j.ids.forEach(function (id) { have[id] = true; });
+      var before = S.pages.length;
+      S.pages = S.pages.filter(function (p) { return have[p.id]; });
+      if (S.pages.length < before) say((before - S.pages.length) + " page(s) from before had expired and were removed.");
+      save(); render();
+    });
+  }
+  render();
+})();
+</script>
+{% endblock %}

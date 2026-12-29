@@ -1,0 +1,67 @@
+{% extends "base.html" %}
+{% block body %}
+{% set house = prefs.theme == "fetchthing" %}
+<nav class="corner">{% with here = "" %}{% include "_links.html" %}{% endwith %}</nav>
+<main class="home">
+  <h1>{% with size = "big" %}{% include "_logo.html" %}{% endwith %}</h1>
+  <form action="/" method="get">
+    <div class="searchrow">
+      <input class="box" type="text" name="q" autofocus autocomplete="off" aria-label="Search"
+             placeholder="{{ 'Search your things, or type / for commands' if house else 'Search your documents · / for commands' }}">
+      {% include "_scope.html" %}
+    </div>
+    {% if not house %}<div class="buttons"><button type="submit">Fetch</button><button type="submit" formaction="/images">Images</button></div>{% endif %}
+  </form>
+  {% if not house or status.indexing or not count %}<p class="status">
+    {{ count }} documents indexed
+    {% if status.indexing %}· indexing now…{% elif status.last_run %}· last scan {{ status.last_run }}{% endif %}
+    {% if status.watching %}· watching for changes{% endif %}
+  </p>{% endif %}
+  <section class="recent" id="recent" hidden aria-label="Recently opened">
+    <div class="recent-head"><h2>Recently opened</h2><button type="button" class="linkish" id="recent-clear">Clear</button></div>
+    <ul id="recent-list"></ul>
+    <button type="button" class="linkish" id="recent-more" hidden>Show more</button>
+  </section>
+  {% if not house %}<p class="tips">Type <a href="#" id="slash-tip"><code>/</code></a> for commands · <a href="/?q={{ names.topic }}+facts"><code>{{ names.topic }} facts</code></a> ·
+    <a href="/?q=hsrp+vs+vrrp"><code>hsrp vs vrrp</code></a> · <code>"exact phrase"</code> · <code>-leaveout</code> · <a href="/help"><code>/help</code></a> for everything else</p>{% endif %}
+</main>
+<script>
+var tip = document.getElementById("slash-tip"); if (tip) tip.addEventListener("click", function (e) {  // type "/" and show the commands
+  var b = document.querySelector("input.box[name=q]");
+  e.preventDefault(); b.value = "/"; b.focus(); b.dispatchEvent(new Event("input"));
+});
+</script>
+<script>
+(function () {
+  var key = "fetchthing-recent", box = document.getElementById("recent"), ul = document.getElementById("recent-list");
+  var more = document.getElementById("recent-more"), shown = 6;
+  function ago(t) {
+    var s = (Date.now() - t) / 1000;
+    if (s < 60) return "just now";
+    if (s < 3600) return Math.floor(s / 60) + " min ago";
+    if (s < 86400) return Math.floor(s / 3600) + " h ago";
+    if (s < 86400 * 2) return "yesterday";
+    if (s < 86400 * 30) return Math.floor(s / 86400) + " days ago";
+    return new Date(t).toLocaleDateString();
+  }
+  function load() { try { return JSON.parse(localStorage.getItem(key) || "[]"); } catch (e) { return []; } }
+  function draw() {
+    var list = load(); ul.innerHTML = "";
+    box.hidden = !list.length;
+    list.slice(0, shown).forEach(function (e) {
+      var li = document.createElement("li"), a = document.createElement("a"), meta = document.createElement("span"), x = document.createElement("button");
+      a.href = e.url; a.textContent = e.name;
+      meta.className = "muted small";
+      meta.textContent = (e.page ? e.label + " " + e.page + " · " : "") + (e.where ? e.where.split(" \u203a ")[0].split("/").slice(-2).join(" / ") + " · " : "") + ago(e.at);
+      x.type = "button"; x.className = "x"; x.title = "Remove from this list"; x.textContent = "\u00d7";
+      x.onclick = function () { localStorage.setItem(key, JSON.stringify(load().filter(function (f) { return f.id !== e.id; }))); draw(); };
+      li.appendChild(a); li.appendChild(meta); li.appendChild(x); ul.appendChild(li);
+    });
+    more.hidden = list.length <= shown;
+  }
+  more.onclick = function () { shown = 40; draw(); };
+  document.getElementById("recent-clear").onclick = function () { localStorage.removeItem(key); draw(); };
+  draw();
+})();
+</script>
+{% endblock %}

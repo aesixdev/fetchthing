@@ -1,0 +1,5 @@
+{# The same links in the same place on every page. here: which one this page is. #}
+{% for key, label, url in [("images", "Images", "/images"), ("scan", "Scan notes", "/admin/scan"), ("help", "Help", "/help"),
+                           ("settings", "Settings", "/settings" ~ ("?back=" ~ (request.full_path | urlencode) if here != "settings" and request.path != "/" else "")), ("manage", "Manage", "/admin")] -%}
+<a href="{{ url }}"{% if here == key %} aria-current="page"{% endif %}>{{ label }}</a>
+{% endfor %}

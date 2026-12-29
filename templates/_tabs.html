@@ -1,0 +1,10 @@
+{% set extra = ("&in=" ~ (scope | urlencode)) if scope else "" %}
+<nav class="vtabs">
+  <a href="/?q={{ q | urlencode }}{{ extra }}" class="{{ 'on' if current == 'all' }}">All</a>
+  <a href="/documents?q={{ q | urlencode }}{{ extra }}" class="{{ 'on' if current == 'documents' }}">Documents</a>
+  <a href="/images?q={{ q | urlencode }}{{ extra }}" class="{{ 'on' if current == 'images' }}">Images</a>
+  <span class="vtools">
+    {% if overview_on and not overview_auto %}<button type="button" id="ov-ask" title="A short answer written by AI from your documents"><i>✦</i> AI overview</button>{% endif %}
+    <button type="button" id="tools" aria-controls="toolrow" aria-expanded="false" hidden>Tools</button>
+  </span>
+</nav>

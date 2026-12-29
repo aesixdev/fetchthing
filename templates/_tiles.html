@@ -1,0 +1,16 @@
+{% for im in images %}
+{# the tile's shape: the picture's, but no wider than 3:1 or taller than 1:1.4, so rows stay even #}
+{% set ratio = [[im.w / im.h, 3.0] | min, 0.7] | max %}
+<a class="itile" href="/view/{{ im.path | urlencode }}?q={{ q | urlencode }}{% if im.page %}&page={{ im.page }}{% endif %}"
+   style="width: {{ (ratio * 190) | int }}px; flex-grow: {{ (ratio * 190) | int }}"
+   data-full="/img/{{ im.hash }}.f" data-name="{{ im.name }}" data-folder="{{ im.folder }}"
+   data-where="{% if im.page %}{{ im.page_label }} {{ im.page }}{% endif %}" data-title="{{ im.title }}"
+   data-size="{{ im.w }} × {{ im.h }}" {% if prefs.new_tab %}target="_blank" rel="noopener"{% endif %}>
+  <span class="ibox" style="padding-bottom: {{ (100 / ratio) | round(2) }}%">
+    <img src="/img/{{ im.hash }}.t" alt="{{ im.title or im.name }}" loading="lazy" decoding="async">
+  </span>
+  <span class="icap"><b>{{ im.name }}</b>{% if im.page %} · {{ im.page_label }} {{ im.page }}{% endif %}</span>
+  <template class="isnip">{{ im.snippet | safe }}</template>
+</a>
+{% endfor %}
+{% if more %}<span class="imore-at" data-next="{{ page + 1 }}"></span>{% endif %}

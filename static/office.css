@@ -1,0 +1,51 @@
+/* The slide and Word viewer, shown in a frame like the PDF viewer */
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body { display: flex; flex-direction: column; font: 14px system-ui, "Segoe UI", Arial, sans-serif; background: #e6e8eb; color: #222; }
+body.dark { background: #2a2a2e; color: #eee; }
+#tools { display: flex; align-items: center; gap: 10px; padding: 5px 10px; background: #f9f9fa; border-bottom: 1px solid #c8c8cc; white-space: nowrap; }
+.dark #tools { background: #38383d; border-color: #111; }
+#tools button { min-width: 28px; height: 28px; padding: 0 8px; border: 0; border-radius: 4px; background: none; color: inherit; font: inherit; cursor: pointer; }
+#tools button:hover, #tools button.on { background: rgba(128, 128, 128, .25); }
+#num { width: 44px; height: 24px; text-align: right; border: 1px solid #aaa; border-radius: 3px; background: transparent; color: inherit; font: inherit; }
+.gap { flex: 1; }
+#main { flex: 1; display: flex; min-height: 0; }
+#thumbs { width: 200px; overflow-y: auto; padding: 12px 10px; border-right: 1px solid rgba(128, 128, 128, .35); }
+body.noside #thumbs { display: none; }
+.th { cursor: pointer; margin-bottom: 12px; font-size: 12px; text-align: center; }
+.th .sheet { border: 2px solid transparent; outline: 1px solid rgba(128, 128, 128, .4); margin-bottom: 3px; }
+.th.cur .sheet { border-color: #1a73e8; }
+.th.hit .no::after { content: " \25CF"; color: #e69500; }
+#pages { flex: 1; overflow: auto; outline: 0; position: relative; min-width: 0; }
+.pg { margin: 14px auto; width: max-content; }
+.sheet { position: relative; overflow: hidden; background: #fff; color: #000; }
+.pg .sheet { box-shadow: 0 1px 6px rgba(0, 0, 0, .35); }
+.inner { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
+.th .inner { pointer-events: none; }
+.note { display: none; margin-top: 6px; padding: 8px 12px; background: #fffbe6; color: #333; white-space: pre-wrap; line-height: 1.45; border-radius: 0 0 4px 4px; }
+body.notes .note { display: block; }
+.tag { font-size: 12px; opacity: .7; padding: 3px 2px; }
+#msg { max-width: 520px; margin: 18vh auto 0; text-align: center; line-height: 1.6; padding: 0 16px; }
+#msg a { color: #1a73e8; }
+.dark #msg a { color: #8ab4f8; }
+mark { background: #ffeb3b; color: #202124; }   /* always dark: slides often have white text */
+mark.cur { background: #ff9632; }
+/* old .ppt slides */
+.o { position: absolute; }
+.o .tx { position: absolute; inset: 0; display: flex; flex-direction: column; }
+.o p { margin: 0; white-space: pre-wrap; overflow-wrap: break-word; position: relative; }
+.o .bu { position: absolute; }
+.o img.pic { position: absolute; max-width: none; }
+.o .gone { position: absolute; inset: 0; border: 1px dashed #999; color: #777; font-size: 12px; display: grid; place-items: center; text-align: center; }
+/* full screen */
+#main:fullscreen { background: #000; }
+#main:fullscreen #thumbs, #main:fullscreen .pg:not(.cur), #main:fullscreen .tag, #main:fullscreen .note { display: none; }
+#main:fullscreen #pages { overflow: hidden; display: grid; place-items: center; }
+#main:fullscreen .pg { margin: 0; }
+#main:fullscreen .pg .sheet { box-shadow: none; }
+/* Word */
+body.word #side, body.word #place, body.word #present { display: none; }
+body.word #thumbs { display: none; }
+#word .docx-wrapper { background: none; padding: 14px 0; }
+#word .docx-wrapper > section.docx { margin-bottom: 14px; box-shadow: 0 1px 6px rgba(0, 0, 0, .35); }
+@media (max-width: 700px) { #thumbs { width: 110px; } #tools { gap: 4px; padding: 4px; } }

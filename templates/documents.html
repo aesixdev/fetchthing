@@ -1,0 +1,84 @@
+{% extends "base.html" %}
+{% block title %}{{ q or scope or "All" }} - fetchthing Documents{% endblock %}
+{% block body %}
+{% set tgt = ' target="_blank" rel="noopener"' if prefs.new_tab else '' %}
+{% set cur_sort = sort %}
+{% macro durl(c=scope, kind=filters.kind, folder=filters.folder, when=filters.when, by=cur_sort, page=1) -%}
+/documents?q={{ q | urlencode }}{% if c %}&in={{ c | urlencode }}{% endif %}{% if kind %}&kind={{ kind }}{% endif %}{% if folder and c == scope %}&folder={{ folder | urlencode }}{% endif %}{% if when %}&when={{ when }}{% endif %}{% if by == "date" %}&sort=date{% endif %}{% if page > 1 %}&page={{ page }}{% endif %}
+{%- endmacro %}
+<header class="top">
+  {% with size = "small" %}{% include "_logo.html" %}{% endwith %}
+  <form action="/documents" method="get" class="searchrow">
+    <input class="box" type="text" name="q" value="{{ q }}" autocomplete="off" aria-label="Search documents">
+    {% if filters.kind %}<input type="hidden" name="kind" value="{{ filters.kind }}">{% endif %}
+    {% if filters.folder %}<input type="hidden" name="folder" value="{{ filters.folder }}">{% endif %}
+    {% if filters.when %}<input type="hidden" name="when" value="{{ filters.when }}">{% endif %}
+    {% if sort == "date" %}<input type="hidden" name="sort" value="date">{% endif %}
+    {% include "_scope.html" %}
+  </form>
+  <nav class="links">{% with here = "" %}{% include "_links.html" %}{% endwith %}</nav>
+</header>
+{% with current = "documents" %}{% include "_tabs.html" %}{% endwith %}
+
+<main class="documents">
+  {% if not asked %}
+  <p class="stats">Search whole documents: each one is shown with its cover, where it is, how long it is, and the pages inside it that match.
+    {{ count }} documents so far.</p>
+  {% else %}
+
+  {% set url = durl %}{% set what = "document" %}{% include "_filters.html" %}
+  {% if prefs.theme == "fetchthing" and total %}<h1 class="summary">{{ "{:,}".format(total) }} document{{ "" if total == 1 else "s" }}{% if q %} for {{ q if '"' in q else '“' ~ q ~ '”' }}{% endif %}{% if scope %} in {{ scope }}{% endif %}</h1>{% endif %}
+
+  {% if corrected %}
+  <p class="dym">Showing results for <a href="{{ durl() }}">{{ fixed_html | safe }}</a><br>
+    <span class="small">Search instead for <a href="/documents?q={{ typed | urlencode }}{% if scope %}&in={{ scope | urlencode }}{% endif %}&nofix=1">{{ typed }}</a></span></p>
+  {% elif fixed %}
+  <p class="dym">Did you mean: <a href="/documents?q={{ fixed | urlencode }}{% if scope %}&in={{ scope | urlencode }}{% endif %}">{{ fixed_html | safe }}</a></p>
+  {% endif %}
+
+  {% for d in cards %}
+  {% set view = "/view/" ~ (d.path | urlencode) ~ "?q=" ~ (q | urlencode) ~ (("&page=" ~ d.page) if d.page and d.kind != "zip" else "") %}
+  <article class="doc">
+    <a class="doc-cover kind-{{ d.kind }}" href="{{ view }}"{{ tgt | safe }} aria-hidden="true" tabindex="-1">
+      {% if d.cover %}<img src="{{ d.cover }}" alt="" loading="lazy" onerror="this.parentNode.classList.add('nocover'); this.remove()">{% endif %}
+      {% if not d.cover %}<span class="paper"><b>{{ d.title }}</b>{{ d.sample }}</span>{% endif %}
+      <span class="doc-ext">{{ d.ext }}</span>
+    </a>
+    <div class="doc-info">
+      <a class="doc-title" href="{{ view }}"{{ tgt | safe }}>{{ d.title }}</a>
+      <div class="doc-by">{{ d.where }} · {{ d.date }}</div>
+      <div class="doc-meta">{{ d.kind_label }}{% if d.pages > 1 %} · {{ d.pages }} {{ d.unit | lower }}s{% endif %} · {{ d.size }}</div>
+      {% if d.snippet %}<div class="snippet">{{ d.snippet | safe }}</div>{% endif %}
+      {% if d.files %}
+      <div class="doc-hits doc-files">Matches in{% if d.more_files %} more than{% endif %} {{ d.files | length }} file{{ "" if d.files | length == 1 and not d.more_files else "s" }}:
+        {% for f in d.files %}<a href="{{ f.url }}&q={{ q | urlencode }}"{{ tgt | safe }}>{{ f.name }}</a>{% endfor %}{% if d.more_files %}<span>…</span>{% endif %}
+      </div>
+      {% endif %}
+      {% if d.hit_count > 1 %}
+      <div class="doc-hits">Matches on {{ d.hit_count }} {{ d.unit | lower }}s:
+        {% for p in d.hits %}<a href="/view/{{ d.path | urlencode }}?q={{ q | urlencode }}&page={{ p }}"{{ tgt | safe }}>{{ p }}</a>{% endfor %}{% if d.hit_count > d.hits | length %}<span>…</span>{% endif %}
+      </div>
+      {% endif %}
+      <div class="doc-links">
+        <a class="doc-preview" href="{{ view }}"{{ tgt | safe }}>{{ "Browse files" if d.kind == "zip" else "Preview" }}</a>
+        <a href="/raw/{{ d.path | urlencode }}" target="_blank" rel="noopener">Open original</a>
+        <a href="/raw/{{ d.path | urlencode }}" download>Download</a>
+      </div>
+    </div>
+  </article>
+  {% else %}
+  <p>No documents{% if q %} match <b>{{ q }}</b>{% endif %}{% if scope %} in {{ scope }} (<a href="{{ durl(c='') }}">search everywhere</a>){% endif %}{% if filters.kind or filters.when or filters.folder %} with these filters (<a href="{{ durl(kind='', folder='', when='') }}">clear them</a>){% endif %}.</p>
+  {% endfor %}
+
+  {% if pages > 1 %}
+  <nav class="pager dpager">
+    {% if page > 1 %}<a href="{{ durl(page=page - 1) }}">‹ Previous</a>{% endif %}
+    {% for n in range([1, page - 4] | max, ([pages, page + 4] | min) + 1) %}
+      {% if n == page %}<b>{{ n }}</b>{% else %}<a href="{{ durl(page=n) }}">{{ n }}</a>{% endif %}
+    {% endfor %}
+    {% if page < pages %}<a href="{{ durl(page=page + 1) }}">Next ›</a>{% endif %}
+  </nav>
+  {% endif %}
+  {% endif %}
+</main>
+{% endblock %}

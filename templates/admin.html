@@ -1,0 +1,401 @@
+{% extends "base.html" %}
+{% block title %}Manage - fetchthing{% endblock %}
+{% block body %}
+{% if status.indexing and tab == "overview" %}<meta http-equiv="refresh" content="5">{% endif %}
+{% include "_admin_nav.html" %}
+<main class="admin">
+  <h1 class="pagetitle">{{ {"overview": "Overview", "browse": "Browse", "upload": "Upload", "inbox": "Inbox", "pinned": "Pinned & synonyms", "reports": "Reports", "problems": "Problems", "log": "Log"}[tab] or "Manage" }}</h1>
+  {% for msg in get_flashed_messages() %}<p class="flash">{{ msg }}</p>{% endfor %}
+  {% if not protected %}
+  <p class="warn">Anyone who can open this page can upload and delete uploads. Set <code>ADMIN_PASSWORD</code> to require a password.</p>
+  {% endif %}
+
+{% if tab == "overview" %}
+  <section>
+    <h2>Status</h2>
+    <table class="kv">
+      <tr><td>Documents indexed</td><td>{{ count }}</td></tr>
+      <tr><td>Indexer</td><td>
+        {% if status.indexing %}reading files… {{ status.done }} done{% if status.looking %}, still finding files{% elif status.left %}, {{ status.left }} to go{% endif %}{% if status.current %}, now <code>{{ status.current }}</code>{% endif %}
+        {% else %}idle, last scan {{ status.last_run or "not yet" }}{% endif %}</td></tr>
+      <tr><td>Problems</td><td>{% if problem_count %}<a href="/admin?tab=problems">{{ problem_count }} document{{ "" if problem_count == 1 else "s" }} couldn't be read properly</a>{% else %}none{% endif %}</td></tr>
+      <tr><td>Change detection</td><td>{{ "live, plus a" if status.watching else "a" }} backup check every {{ interval | int }} min</td></tr>
+      <tr><td>Index size</td><td>{{ db_mb }} MB</td></tr>
+      <tr><td>Office previews</td><td>
+        {% if previews.enabled %}{{ previews.count }} saved ({{ previews.mb }} MB){% if previews.working %}, {{ previews.working }} being made{% endif %}
+        {% else %}PowerPoint and Word files are drawn by your browser. Excel and old .doc files are shown as plain tables and text (LibreOffice, which is optional, would show those exactly){% endif %}</td></tr>
+      <tr><td>Scanned PDFs (OCR)</td><td>{% if ocr %}on (language: {{ ocr_lang }}){% else %}off: Tesseract not found, so text in scanned pages isn't searchable{% endif %}</td></tr>
+      <tr><td>Pictures</td><td>{{ images.count }} found in {{ images.docs }} document{{ "" if images.docs == 1 else "s" }}, searchable on the <a href="/images">Images</a> tab
+        {% if images.left %}· reading {{ images.left }} more{% if images.working %}, now <code>{{ images.working }}</code>{% endif %}{% endif %}</td></tr>
+      <tr><td>Identical copies</td><td>{{ dupes }} file{{ "" if dupes == 1 else "s" }} with the same contents as another one (shown once in results)</td></tr>
+      <tr><td>Hide secrets</td><td>
+        <form method="post" action="/admin/secrets" class="inline">
+          {% if hide_secrets %}<b>on</b>: passwords, keys and tokens are kept out of search, snippets, answers and the viewer;
+          files that only hold secrets (private keys, secrets.yaml…) aren't shown at all.
+          <input type="hidden" name="on" value="0"><button type="submit">Turn off</button>
+          {% else %}<b>off</b>: everything in your files is searchable and shown as it is, secrets included.
+          <input type="hidden" name="on" value="1"><button type="submit">Turn on</button>{% endif %}
+        </form></td></tr>
+      <tr><td>Used for</td><td>
+        <form method="post" action="/admin/use" class="inline">
+          <select name="use" aria-label="Used for" onchange="this.form.submit()">
+            <option value="homelab"{{ " selected" if use == "homelab" }}>Homelab</option>
+            <option value="education"{{ " selected" if use == "education" }}>Education</option>
+          </select>
+          <noscript><button type="submit">Save</button></noscript>
+          <span class="muted">changes the wording and examples: top-level folders are called {{ names.many }}{% if use == "education" %},
+          and teaching notes in slides aren't used as answers{% endif %}. Your files and searches stay the same.</span>
+        </form></td></tr>
+      {% if own_password %}<tr><td>Manage password</td><td><details><summary>Change it</summary>
+        <form method="post" action="/admin/password" class="inline">
+          <input type="password" name="old" placeholder="Current" aria-label="Current password" autocomplete="current-password" required>
+          <input type="password" name="new" placeholder="New (8 or more)" aria-label="New password" minlength="8" autocomplete="new-password" required>
+          <button type="submit">Change</button></form></details></td></tr>{% endif %}
+      <tr><td>Documents folder</td><td><code>{{ docs_dir }}</code> (read-only)</td></tr>
+      <tr><td>Inbox</td><td>{% if inbox.on %}sorting anything dropped into <code>{{ inbox_dir }}</code>{% if inbox.waiting %}, {{ inbox.waiting }} waiting{% endif %}
+        {% else %}starts after the first scan{% endif %} · <a href="/admin?tab=inbox">see what it did</a></td></tr>
+    </table>
+    <form method="post" action="/admin/rescan" class="inline">
+      <button type="submit">Rescan now</button>
+    </form>
+    <form method="post" action="/admin/rescan" class="inline"
+          onsubmit="return confirm('Throw away the index and read every document again? Your documents and tags are not touched.')">
+      <input type="hidden" name="full" value="1">
+      <button type="submit">Rebuild index from scratch</button>
+    </form>
+  </section>
+  <section id="backup">
+    <h2>Backup</h2>
+    <p>Saves your tags, pinned results, synonyms, network shares, settings, and what people searched for and opened, in one small file.
+      The index isn't in it: fetchthing makes that again from your documents. Last backup downloaded: <b>{{ last_backup or "never" }}</b>.</p>
+    <p><a class="btn" href="/admin/backup" download>Download a backup</a></p>
+    <form method="post" action="/admin/restore" enctype="multipart/form-data">
+      <label>Restore one: <input type="file" name="file" accept=".json,application/json" required></label>
+      <button type="submit">Restore</button>
+      <p class="muted">This adds what's missing here and deletes nothing. Settings change to the ones in the backup.</p>
+    </form>
+    <p class="muted">Not in the file: network share passwords (you type those again), and your documents.
+      {% if uploaded[0] %}That includes {{ uploaded[0] }} file{{ "" if uploaded[0] == 1 else "s" }} ({{ "%.1f" | format(uploaded[1]) }} MB) added with Upload, Scan notes or the Inbox:
+      copy the <code>uploads</code> folder to keep those.{% else %}Files added with Upload, Scan notes or the Inbox go in the <code>uploads</code> folder: copy it too if you use them.{% endif %}
+      The file does hold search history and file names, so keep it somewhere private.</p>
+  </section>
+  <section>
+    <h2>Acronyms learned ({{ acronyms | length }})</h2>
+    <p class="muted">Picked up automatically from your documents, from things like "Hot Standby Router Protocol (HSRP)".
+      Searching either form finds both. New documents add their own as they are indexed.</p>
+    {% if acronyms %}
+    <details><summary>Show the list</summary>
+      <table class="list">
+        <tr><th>Short</th><th>Stands for</th><th>Seen in</th></tr>
+        {% for short, long, n in acronyms %}<tr><td><b>{{ short }}</b></td><td>{{ long }}</td><td>{{ n }} file{{ "" if n == 1 else "s" }}</td></tr>{% endfor %}
+      </table>
+    </details>
+    {% endif %}
+  </section>
+
+{% elif tab == "browse" %}
+  <section>
+    <p class="crumbs"><a href="/admin?tab=browse">All documents</a>
+      {% for name, path in crumbs %} / {% if loop.last %}<b>{{ name }}</b>{% else %}<a href="/admin?tab=browse&path={{ path | urlencode }}">{{ name }}</a>{% endif %}{% endfor %}
+    </p>
+    {% if folder %}
+    <form method="post" action="/admin/tags" class="tagform">
+      <input type="hidden" name="target" value="{{ folder }}/">
+      <input type="hidden" name="back" value="/admin?tab=browse&path={{ folder | urlencode }}">
+      <label>Tags for everything in <b>{{ crumbs[-1][0] }}</b>:</label>
+      <input type="text" name="tags" value="{{ folder_tags | join(', ') }}" placeholder="e.g. CCNA, networking">
+      <button type="submit">Save</button>
+    </form>
+    {% endif %}
+    <table class="list browse">
+      <tr><th>Name</th><th>Size</th><th>Modified</th><th>Tags</th></tr>
+      {% for d in sub %}
+      <tr>
+        <td><a href="/admin?tab=browse&path={{ d.path | urlencode }}">📁 {{ d.name }}</a></td>
+        <td class="muted">{{ d.count }} file{{ "" if d.count == 1 else "s" }}</td><td></td>
+        <td>{% for t in d.tags %}<span class="chip">{{ t }}</span>{% endfor %}</td>
+      </tr>
+      {% endfor %}
+      {% for f in entries %}
+      <tr>
+        <td><a href="/view/{{ f.path | urlencode }}" {% if prefs.new_tab %}target="_blank" rel="noopener"{% endif %}>{{ f.name }}</a>
+          {% if f.twins %}<div class="muted small">same contents as {{ f.twins | join(", ") }}</div>{% endif %}
+          {% if f.problem %}<div class="err small">{{ f.problem }}</div>{% endif %}</td>
+        <td class="muted">{{ f.size | size }}</td>
+        <td class="muted">{{ f.modified }}</td>
+        <td>{% for t in f.tags %}<span class="chip">{{ t }}</span>{% endfor %}</td>
+      </tr>
+      {% endfor %}
+      {% if not sub and not entries %}<tr><td colspan="4" class="muted">Nothing here yet.</td></tr>{% endif %}
+    </table>
+    <p class="muted">Tag a folder by opening it. Its tags apply to everything inside, subfolders included. To tag a single file, open it and use <b>Tags</b> at the top.</p>
+  </section>
+
+{% elif tab == "upload" %}
+  <section>
+    <p class="muted">Pick files, a whole folder, or .zip files. Zips are unpacked into a folder named after the zip.
+      Files are stored exactly as uploaded and show up in search under <b>uploads</b>. Nothing is overwritten:
+      a name that already exists gets a number added. Limit {{ max_upload_mb | int }} MB per upload.</p>
+    <p class="muted">Photos of pages are turned into a searchable PDF: photos picked together become one PDF, and so
+      does each folder of photos. To check the crop of each page first, use <a href="/admin/scan">Scan notes</a>.</p>
+    <form method="post" action="/admin/upload" enctype="multipart/form-data" class="upload">
+      <label>Files or zips <input type="file" name="files" multiple></label>
+      <label>…or a folder <input type="file" name="files" webkitdirectory></label>
+      <label class="check"><input type="checkbox" name="auto" value="1" checked> Sort into the right {{ names.one }} for me
+        <span class="muted small">(used when no folder is given below)</span></label>
+      <label>Save into folder (optional) <input type="text" name="folder" placeholder="e.g. {{ names.folder }}"></label>
+      <label>Tags (optional) <input type="text" name="tags" placeholder="e.g. CCNA, networking"></label>
+      <button type="submit">Upload</button>
+    </form>
+    {% if uploads %}
+    <table class="list">
+      <tr><th>In uploads</th><th>Files</th><th>Size</th><th></th></tr>
+      {% for u in uploads %}
+      <tr>
+        <td>{{ "📁 " if u.is_dir }}{{ u.name }}</td><td>{{ u.files }}</td><td>{{ u.size }}</td>
+        <td><form method="post" action="/admin/delete"
+                  onsubmit="return confirm('Delete this from uploads? This only affects uploaded files.')">
+          <input type="hidden" name="name" value="{{ u.name }}"><button type="submit">Delete</button></form></td>
+      </tr>
+      {% endfor %}
+    </table>
+    {% endif %}
+  </section>
+
+{% elif tab == "inbox" %}
+  {% if inbox.waiting or inbox.working %}<meta http-equiv="refresh" content="4">{% endif %}
+  <section>
+    <p class="muted">Anything put in <code>{{ inbox_dir }}</code> is sorted by itself: files, whole folders and .zip files
+      ({{ names.download }}). fetchthing reads each one, finds the {{ names.one }} whose documents it is most like,
+      and moves it to <b>uploads/&lt;{{ names.one }}&gt;/</b>, where it searches as part of that {{ names.one }}.
+      Exact copies of something you already have are not added twice. If it can't tell which {{ names.one }}, the file goes to
+      <b>{{ unsorted }}</b>. Files it can't search are moved to <b>{{ set_aside }}</b> inside the inbox and never deleted.
+      Photos of pages become a searchable PDF (one per folder of photos) that is sorted like any document;
+      the photos themselves are kept in <b>Photos used</b> inside the inbox.</p>
+    <p>{% if not inbox.on %}Waiting for the first scan to finish.
+      {% elif inbox.working %}Sorting <code>{{ inbox.working }}</code>…
+      {% elif inbox.waiting %}{{ inbox.waiting }} item{{ "" if inbox.waiting == 1 else "s" }} still downloading or settling.
+      {% else %}Inbox is empty.{% endif %}
+      {% if set_aside_count %}<span class="muted">· {{ set_aside_count }} file{{ "" if set_aside_count == 1 else "s" }} in {{ set_aside }}</span>{% endif %}</p>
+    <datalist id="places">{% for p in places %}<option value="{{ p }}">{% endfor %}</datalist>
+    <table class="list">
+      <tr><th>When</th><th>What</th><th>Went to</th><th>Why</th><th>Wrong place?</th></tr>
+      {% for f in filed %}
+      <tr>
+        <td class="muted small">{{ f.at }}</td>
+        <td>{{ f.source }}</td>
+        <td>{% if f.dest %}{% if f.movable %}<a href="/admin?tab=browse&path={{ f.folder | urlencode }}">{{ f.dest }}</a>{% else %}{{ f.dest }}{% endif %}{% else %}<span class="muted">-</span>{% endif %}</td>
+        <td class="small {{ 'err' if f.note.startswith('failed') else 'muted' }}">{{ f.note }}</td>
+        <td>{% if f.movable %}<form method="post" action="/admin/move" class="move">
+          <input type="hidden" name="path" value="{{ f.dest }}">
+          <input type="text" name="to" list="places" placeholder="{{ names.one | capitalize }} or {{ names.one | capitalize }}/folder" required>
+          <button type="submit">Move</button></form>{% endif %}</td>
+      </tr>
+      {% else %}
+      <tr><td colspan="5" class="muted">Nothing yet. Drop a file into the inbox, or upload with "Sort into the right {{ names.one }} for me" ticked.</td></tr>
+      {% endfor %}
+    </table>
+    <p class="muted">Moving a file teaches the sorting too: it learns from where your documents are.</p>
+  </section>
+
+{% elif tab == "pinned" %}
+  <section>
+    <h2>Pinned results</h2>
+    <p class="muted">Put a document (or a web page) at the top of the results for chosen search words, such as
+      {{ names.pin2 }}. <b>Contains</b> pins show when the search has all of
+      the pin's words, in any order, plus any others; <b>exact</b> pins only when the search is exactly those words.
+      Plural and singular count as the same word.</p>
+    <form method="post" action="/admin/pins/add" class="pinform">
+      <label>Search words <input type="text" name="words" required placeholder="e.g. spanning tree" value="{{ pin_words }}"></label>
+      <label class="check"><input type="checkbox" name="exact" value="1"> exact search only</label>
+      <label>Result <input type="text" name="target" list="docs" required placeholder="a document, or https://…" class="wide"></label>
+      <datalist id="docs">{% for p in all_paths %}<option value="{{ p }}">{% endfor %}</datalist>
+      <label>Title <span class="muted small">optional</span> <input type="text" name="title" placeholder="shown instead of the file name"></label>
+      <label>Description <span class="muted small">optional</span> <input type="text" name="note" class="wide" placeholder="a line under the title"></label>
+      <button type="submit">Pin it</button>
+    </form>
+    <table class="list">
+      <tr><th>For searches with</th><th>Shows</th><th>Added</th><th></th></tr>
+      {% for p in pins %}
+      <tr>
+        <td><a href="/?q={{ p.words | urlencode }}">{{ p.words }}</a>{% if p.exact %} <span class="muted small">(exact)</span>{% endif %}</td>
+        <td>{{ p.title or p.target }}{% if p.title %}<div class="muted small">{{ p.target }}</div>{% endif %}
+          {% if p.note %}<div class="muted small">{{ p.note }}</div>{% endif %}
+          {% if p.missing %}<div class="err small">This file is gone, so the pin isn't shown.</div>{% endif %}</td>
+        <td class="muted small">{{ p.created }}</td>
+        <td><form method="post" action="/admin/pins/delete"><input type="hidden" name="id" value="{{ p.id }}"><button type="submit">Remove</button></form></td>
+      </tr>
+      {% else %}
+      <tr><td colspan="4" class="muted">No pins yet.</td></tr>
+      {% endfor %}
+    </table>
+  </section>
+  <section>
+    <h2>Often opened</h2>
+    {% if learn_clicks %}
+    <p class="muted">When a result is opened from a search, it counts toward that search. Once a result has been
+      opened about {{ often_min | int }} times for the same search, it's shown under "Often opened" at the top
+      (up to 3). Older opens count less and less: half as much every {{ half_life | int }} days. Only the search
+      and the file are kept, not who opened it. Set <code>LEARN_CLICKS=0</code> to turn this off.</p>
+    {% else %}
+    <p class="muted">Off (<code>LEARN_CLICKS=0</code>). What was learned before is listed below and isn't used.</p>
+    {% endif %}
+    <table class="list">
+      <tr><th>Search</th><th>Opened</th><th>Score</th><th>Last</th><th></th></tr>
+      {% for o in learned %}
+      <tr>
+        <td><a href="/?q={{ o.q | urlencode }}">{{ o.q }}</a></td>
+        <td>{{ o.path }}</td>
+        <td class="{{ '' if o.score >= often_min else 'muted' }}">{{ "%.1f" | format(o.score) }}{% if o.score >= often_min %} ✓{% endif %}</td>
+        <td class="muted small">{{ o.at }}</td>
+        <td><form method="post" action="/admin/opens/forget"><input type="hidden" name="q" value="{{ o.q }}">
+          <input type="hidden" name="path" value="{{ o.path }}"><button type="submit">Forget</button></form></td>
+      </tr>
+      {% else %}
+      <tr><td colspan="5" class="muted">Nothing yet. Open some results from a search.</td></tr>
+      {% endfor %}
+    </table>
+    {% if learned %}
+    <form method="post" action="/admin/opens/forget" class="inline" onsubmit="return confirm('Forget everything learned from what was opened?')">
+      <input type="hidden" name="all" value="1"><button type="submit">Forget all</button></form>
+    {% endif %}
+  </section>
+
+  <section id="synonyms">
+    <h2>Synonyms</h2>
+    <p class="muted">Words or phrases that mean the same in your documents, such as <i>port channel, EtherChannel</i>
+      or <i>L2, layer 2</i>. Searching for any of them finds them all. Acronyms written out in your documents, like
+      "Hot Standby Router Protocol (HSRP)", are learned without this (see <a href="/admin">Overview</a>).</p>
+    <form method="post" action="/admin/synonyms/add" class="pinform">
+      <label>Same meaning <input type="text" name="terms" class="wide" required value="{{ syn_words }}"
+        placeholder="e.g. port channel, etherchannel"></label>
+      <button type="submit">Add</button>
+    </form>
+    <table class="list">
+      {% for g in synonyms %}
+      <tr>
+        <td>{% for t in g.terms %}<a href="/?q={{ t | urlencode }}">{{ t }}</a>{{ " = " if not loop.last }}{% endfor %}</td>
+        <td><form method="post" action="/admin/synonyms/delete"><input type="hidden" name="id" value="{{ g.id }}"><button type="submit">Remove</button></form></td>
+      </tr>
+      {% else %}
+      <tr><td class="muted">None yet.</td></tr>
+      {% endfor %}
+    </table>
+  </section>
+
+{% elif tab == "reports" %}
+  <section>
+    <h2>What people search for</h2>
+    <p class="muted">
+      {% for d, label in [(7, "Past week"), (30, "Past month"), (365, "Past year")] %}
+        {% if d == days %}<b>{{ label }}</b>{% else %}<a href="/admin?tab=reports&days={{ d }}">{{ label }}</a>{% endif %}{{ " · " if not loop.last }}
+      {% endfor %}
+    </p>
+    {% if not search_log %}<p class="muted">The search log is off (<code>SEARCH_LOG=0</code>).</p>{% endif %}
+    <div class="stat-row">
+      <div class="stat"><b>{{ report.total }}</b><span>searches</span></div>
+      <div class="stat"><b>{{ report.distinct }}</b><span>different searches</span></div>
+      <div class="stat"><b>{{ report.none_pct }}%</b><span>found nothing</span></div>
+    </div>
+    {% if report.per_day | length > 1 %}
+    <div class="days" aria-label="Searches per day">
+      {% for d, n in report.per_day %}<span title="{{ d }}: {{ n }}" style="height: {{ (4 + 56 * n / report.busiest) | int }}px"></span>{% endfor %}
+    </div>
+    {% endif %}
+  </section>
+  <section>
+    <h2>Searches that found nothing</h2>
+    <p class="muted">Each one is a document you might be missing, a word to add as a synonym, or a typo
+      "Did you mean" didn't catch.</p>
+    <table class="list">
+      <tr><th>Search</th><th>Times</th><th>Last</th><th></th></tr>
+      {% for r in report.missing %}
+      <tr>
+        <td><a href="/?q={{ r.q | urlencode }}&nofix=1">{{ r.q }}</a>{% if r.fixed %} <span class="muted small">→ suggested “{{ r.fixed }}”</span>{% endif %}</td>
+        <td>{{ r.n }}</td><td class="muted small">{{ r.last }}</td>
+        <td class="small"><a href="/admin?tab=pinned&syn={{ (r.q ~ ', ') | urlencode }}#synonyms">Add synonym</a> ·
+          <a href="/admin?tab=pinned&words={{ r.q | urlencode }}">Pin a result</a></td>
+      </tr>
+      {% else %}
+      <tr><td colspan="4" class="muted">None.</td></tr>
+      {% endfor %}
+    </table>
+  </section>
+  {% if report.few %}
+  <section>
+    <h2>Searches that found only 1 or 2</h2>
+    <table class="list">
+      <tr><th>Search</th><th>Times</th><th>Results</th><th>Last</th></tr>
+      {% for r in report.few %}
+      <tr><td><a href="/?q={{ r.q | urlencode }}">{{ r.q }}</a></td><td>{{ r.n }}</td><td>{{ r.results }}</td><td class="muted small">{{ r.last }}</td></tr>
+      {% endfor %}
+    </table>
+  </section>
+  {% endif %}
+  <section>
+    <h2>Most opened documents</h2>
+    <p class="muted">Documents opened often rank a little higher in every search: from about 2 opens, +13%, growing
+      to at most +35%. It decides between similar matches; a much better match still comes first. Older opens count less and less (half as much every
+      {{ half_life | int }} days). <code>VIEW_BOOST=0</code> turns the boost off; <code>LEARN_CLICKS=0</code> stops counting.</p>
+    <table class="list">
+      <tr><th>Document</th><th>Opened</th><th>Ranked</th><th>Last</th></tr>
+      {% for d in report.opened %}
+      <tr><td><a href="/view/{{ d.path | urlencode }}">{{ d.name }}</a><div class="muted small">{{ d.path.rsplit("/", 1)[0] }}</div></td>
+        <td>{{ d.total }}×</td>
+        <td>{% if d.boost > 1.005 %}+{{ ((d.boost - 1) * 100) | round | int }}%{% else %}<span class="muted">—</span>{% endif %}</td>
+        <td class="muted small">{{ d.last }}</td></tr>
+      {% else %}
+      <tr><td colspan="4" class="muted">Nothing opened yet.</td></tr>
+      {% endfor %}
+    </table>
+  </section>
+  <section>
+    <h2>Top searches</h2>
+    <table class="list">
+      <tr><th>Search</th><th>Times</th><th>Results</th><th>Last</th><th></th></tr>
+      {% for r in report.top %}
+      <tr><td><a href="/?q={{ r.q | urlencode }}">{{ r.q }}</a></td><td>{{ r.n }}</td><td>{{ r.results }}</td>
+        <td class="muted small">{{ r.last }}</td>
+        <td class="small"><a href="/admin?tab=pinned&words={{ r.q | urlencode }}">Pin a result</a></td></tr>
+      {% else %}
+      <tr><td colspan="5" class="muted">No searches yet.</td></tr>
+      {% endfor %}
+    </table>
+    <p class="muted small">Searches typed again within a minute (reloads, next page) count once. Only the search,
+      the {{ names.one }} it was in and how many results it found are kept, not who searched. Set <code>SEARCH_LOG=0</code>
+      to stop keeping them.</p>
+    {% if report.total %}
+    <form method="post" action="/admin/searches/forget" onsubmit="return confirm('Clear the whole search log? Reports and suggestions from past searches start over.')">
+      <button type="submit">Clear the search log</button></form>
+    {% endif %}
+  </section>
+
+{% elif tab == "problems" %}
+  {% for g in problems %}
+  <section>
+    <h2>{{ g.title }} ({{ g.total }})</h2>
+    <p class="muted">{{ g.note }}</p>
+    <table class="list">
+      {% for path, why in g.rows %}
+      <tr><td>{% if g.opens %}<a href="/view/{{ path | urlencode }}" target="_blank" rel="noopener">{{ path }}</a>{% else %}{{ path }}{% endif %}</td><td class="err">{{ why }}</td></tr>
+      {% endfor %}
+    </table>
+    {% if g.total > g.rows | length %}<p class="muted">Showing the first {{ g.rows | length }}.</p>{% endif %}
+  </section>
+  {% else %}
+  <section><p class="muted">None. Every document was read fine.</p></section>
+  {% endfor %}
+
+{% elif tab == "log" %}
+  <section>
+    <p class="muted">
+      {% if errors_only %}Showing warnings and errors · <a href="/admin?tab=log">show everything</a>
+      {% else %}Showing everything · <a href="/admin?tab=log&errors=1">only warnings and errors</a>{% endif %}
+      · newest first, last 500 lines, cleared on restart
+    </p>
+    <pre class="log">{% for t, level, msg in logs %}<span class="lv-{{ level }}">{{ t }} {{ "%-7s" | format(level) }} {{ msg }}</span>
+{% else %}Nothing yet.{% endfor %}</pre>
+  </section>
+{% endif %}
+</main>
+{% endblock %}

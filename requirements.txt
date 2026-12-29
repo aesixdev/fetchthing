@@ -1,0 +1,19 @@
+flask==3.0.3
+waitress==3.0.0
+pypdf==4.3.1
+mammoth==1.8.0
+beautifulsoup4==4.12.3
+watchdog==4.0.2
+python-pptx==1.0.2
+openpyxl==3.1.5
+xlrd==2.0.1
+olefile==0.47
+pypdfium2==4.30.0
+# Scan notes: find, flatten and clean up photos of paper pages; read iPhone .heic photos
+opencv-python-headless==5.1.0.95
+numpy==2.5.5
+pillow-heif==1.9.0
+# colors for code and configs in the viewer
+pygments==2.21.0
+# Network shares (Manage -> Network shares): read SMB / Windows file shares
+smbprotocol==1.17.0

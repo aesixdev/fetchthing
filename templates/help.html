@@ -1,0 +1,165 @@
+{% extends "base.html" %}
+{% block title %}Help - fetchthing{% endblock %}
+{% block body %}
+<header class="top">
+  {% with size = "small" %}{% include "_logo.html" %}{% endwith %}
+  <form action="/" method="get" class="searchrow">
+    <input class="box" type="text" name="q" autocomplete="off" aria-label="Search"
+           placeholder="Try it: type / for commands">
+    {% include "_scope.html" %}
+  </form>
+  <nav class="links">{% with here = "help" %}{% include "_links.html" %}{% endwith %}</nav>
+</header>
+<main class="admin help">
+  <h1>How to use fetchthing</h1>
+  <p class="lead">fetchthing searches {{ names.leads }}.
+    Type what you're looking for and press Enter. Each result opens at the slide or page that matches best, with your search words highlighted.</p>
+
+  <nav class="help-toc" aria-label="On this page">
+    <a href="#searching">Searching</a><a href="#commands">Commands</a><a href="#answers">Answers and cards</a>
+    <a href="#filters">Filters</a><a href="#documents">Documents</a><a href="#images">Images</a><a href="#opening">Opening documents</a>
+    <a href="#adding">Adding files</a><a href="#organizing">Tags, pins and synonyms</a><a href="#keys">Keyboard</a>
+  </nav>
+
+  <section id="searching">
+    <h2>Searching</h2>
+    <table class="help-table">
+      <tr><td><code>spanning tree</code></td><td>Every word must appear. If nothing matches, it falls back to any of the words.</td></tr>
+      <tr><td><code>"native vlan"</code></td><td>Quotes match exactly these words, in this order: <code>"log"</code> doesn't find <i>logs</i> or <i>logging</i>.</td></tr>
+      <tr><td><code>etherchannel -lab</code></td><td>A minus leaves out results with that word. Works with phrases too: <code>-"week 1"</code>.</td></tr>
+      <tr><td><code>vlan OR trunk</code></td><td>Either word. Write <code>OR</code> in capitals. <code>switch vlan OR trunk</code> needs "switch" and one of the two.</td></tr>
+      <tr><td><code>192.168.1.*</code></td><td>A star stands for the rest: <code>jour*</code>, <code>Gi1/0/*</code>, <code>*tables</code>, <code>backup*.sh</code>.</td></tr>
+      <tr><td><code>stp type:pdf</code></td><td>Only one file type (<code>filetype:</code> and <code>*.pdf</code> work too). On its own, <code>type:pptx</code> lists every slide deck. <code>-type:pdf</code> leaves PDFs out.</td></tr>
+      <tr><td><code>intitle:backup</code></td><td>Only files with that word in their name. <code>inurl:backup</code> looks at folder names too.</td></tr>
+      <tr><td><code>vlan site:Network</code></td><td>Only in that {{ names.one }}. Add folders with slashes: <code>site:Network/switches</code>. <code>-site:</code> leaves it out.</td></tr>
+      <tr><td><code>after:2026-12-24</code></td><td>Files changed since the start of that day; <code>before:</code> for earlier ones, <code>daterange:2026-12-01..2026-12-24</code> for both days and everything between. On its own, it lists what changed then, newest first.</td></tr>
+      <tr><td><code>what is hsrp</code></td><td>Ask a question: words like "what", "is" and "how" are left out, so it finds the same documents as the keywords would.</td></tr>
+    </table>
+    <ul>
+      <li><b>Word endings don't matter:</b> <code>run</code> finds "running".</li>
+      <li><b>Acronyms are learned from your documents.</b> <code>hsrp</code> also finds "Hot Standby Router Protocol", and the other way around.</li>
+      <li><b>Folder names and tags count as keywords:</b> <code>network notes</code> finds a file in a "Network" folder whose name or text has "notes".</li>
+      <li><b>Did you mean:</b> a typo gets a suggestion made from your documents' own words, and if your search only half-worked, the fixed one is shown straight away.
+        Two words typed without the space between them are split too, as are a word and a number typed together.</li>
+      <li><b>Suggestions while typing:</b> past searches, names from your documents and words that complete what you're typing. Use the arrow keys or tap one.</li>
+      <li><b>Identical copies are shown once,</b> with the other places listed under "Identical copy also in".</li>
+    </ul>
+  </section>
+
+  <section id="commands">
+    <h2>Commands</h2>
+    <p>Type <code>/</code> at the start of the search box for the commands. Pick one with the arrow keys and Enter (or Tab), or click it.
+      Typing more narrows the list: <code>/fo</code> is <code>/folder</code>.</p>
+    <table class="help-table">
+      <tr><td><code>/folder</code></td><td>Search in one {{ names.one }} (a top-level folder), or one folder inside it. Type to narrow the list: <code>/folder wire</code>.</td></tr>
+      <tr><td><code>/type</code></td><td>Only one kind of file: slides, PDFs, Word, spreadsheets, web pages, text and code, ebooks, or zips.</td></tr>
+      <tr><td><code>/new</code></td><td>Only files changed in the past week, month or year.</td></tr>
+      <tr><td><code>/documents</code></td><td>Whole documents, with covers, on the <a href="#documents">Documents</a> tab.</td></tr>
+      <tr><td><code>/images</code></td><td>Search the pictures in your documents.</td></tr>
+      <tr><td><code>/open</code></td><td>Open the best match straight away, without the results page.</td></tr>
+      <tr><td><code>/facts</code></td><td>A card about a topic: <code>/facts</code> then <code>hsrp</code>.</td></tr>
+      <tr><td><code>/commands</code></td><td>The commands used for a topic: <code>/commands</code> then <code>dhcp snooping</code>.</td></tr>
+      <tr><td><code>/compare</code></td><td>Two things side by side: <code>/compare</code> then <code>hsrp vrrp</code>.</td></tr>
+      <tr><td><code>/help</code></td><td>This page.</td></tr>
+    </table>
+    <p>A folder, type or date works on its own too: pick it and press Enter without typing anything to list its files.</p>
+    <p>Each choice becomes a chip at the start of the box, such as <span class="help-chip"><small>IN</small> Multilayer Switching 001</span>.
+      Then type what to search for. <code>/folder</code>, <code>/type</code> and <code>/new</code> can be combined.
+      Click × on a chip, or press Backspace in an empty box, to remove it. On the results page, removing a chip searches again without it.</p>
+  </section>
+
+  <section id="answers">
+    <h2>Answers and cards</h2>
+    <p>Above the results, fetchthing can show what your documents say, so you don't have to open them. Every line links to the slide or page it came from.</p>
+    <ul>
+      {% if overview_enabled %}
+      <li><b>AI overview:</b> a short answer written by an AI model that runs on this server, using only your documents.
+        Questions get one straight away; other searches get a button next to <b>Tools</b>. The small numbers link to its sources.
+        Anything it couldn't check against them (a sentence with no source, or a number that isn't in its source) is underlined. Point at it to see why.</li>
+      {% endif %}
+      <li><b>Answer box:</b> for a question or a search of two or more words, the passage that best answers it.</li>
+      <li><b>Topic cards:</b> add <code>facts</code>, <code>stats</code>, <code>info</code>, <code>summary</code> or <code>cheat sheet</code> to a topic
+        (<code>hsrp facts</code>) for what it stands for, key facts with numbers and defaults, the commands used with it, and related topics.
+        <code>dhcp snooping commands</code> lists the commands first; <code>hsrp defaults</code> keeps only defaults and timers.</li>
+      <li><b>Comparisons:</b> <code>hsrp vs vrrp</code>, <code>compare lacp and pagp</code> or <code>difference between stp and rstp</code> shows the two side by side.</li>
+      <li><b>Pinned</b> and <b>Often opened</b> results are shown at the top when they fit your search (see <a href="#organizing">below</a>).</li>
+    </ul>
+    <p class="muted">Cards and the answer box only quote your documents. In <a href="/settings?back=/help">Settings</a> → <b>Above the results, show</b>, choose
+      the passage that best answers your search{% if overview_enabled %}, an AI overview (questions get the overview; if it has nothing to say, you get the passage instead){% endif %},
+      or nothing. Cards and comparisons come with either of the first two.</p>
+  </section>
+
+  <section id="filters">
+    <h2>Filters</h2>
+    <p>Click <b>Tools</b> above the results to show the menus: the {{ names.one }}, the folder inside it, the type of file, when it last changed, and the order.
+      Open one to see its choices and how many results each has. A menu in color has something chosen, and so does <b>Tools</b>. The number of results is there too. Choosing one keeps the others. They're the same as <code>/folder</code>, <code>/type</code> and <code>/new</code>.</p>
+  </section>
+
+  <section id="documents">
+    <h2>Documents</h2>
+    <p>Click <b>Documents</b> above the results (or use <code>/documents</code>) to see whole documents, like a library catalog:
+      one card for each, with a picture of its first page, where it is, its type, length and date, and the passage that matches best.
+      <b>Matches on 7 pages: 2 7 8 …</b> lists the pages inside it that match; click a number to open that page. For a zip, it lists the files inside that match.</p>
+    <p>The menus under <b>Tools</b> are the same as on the results page.
+      <b>Preview</b> opens the document at its best page; <b>Open original</b> and <b>Download</b> give you the file.</p>
+  </section>
+
+  <section id="images">
+    <h2>Images</h2>
+    <p>Click <b>Images</b> (or use <code>/images</code>) to search the pictures inside your documents: topology diagrams, screenshots, charts and tables.
+      Pictures are found by the words around them, such as the slide title and notes, the nearby paragraphs, and the document's name and folder.
+      Click one to see it larger and where it came from; <b>Open slide</b> opens the document there. Use ← → to step through them and Esc to close.</p>
+  </section>
+
+  <section id="opening">
+    <h2>Opening documents</h2>
+    <ul>
+      <li><b>PDFs and Office files</b> open as an exact preview in the PDF viewer, at the matching slide or page, with your words highlighted.
+        The first time an Office file is opened takes a few seconds while its preview is made.</li>
+      <li><b>Code and configs</b> open with colors, including Cisco configs and <code>show</code> output.</li>
+      <li><b>Zips</b> are searched without unpacking them. A result is the file inside that matched, with the zip's other matching files listed under it (<b>Also matching in this zip</b>). Click the zip's name to see everything in it.</li>
+      <li><b>Open original</b> and <b>Download</b> always give you the exact file. Your documents are never changed.</li>
+      <li>The home page lists what you opened recently, on this device only.</li>
+    </ul>
+  </section>
+
+  <section id="adding">
+    <h2>Adding files</h2>
+    <ul>
+      <li><b>Inbox:</b> drop files, folders or zips into the <code>inbox</code> folder. Each is checked for copies, matched to the {{ names.one }} it's most like, and filed.
+        <a href="/admin">Manage</a> → Inbox shows what happened, with a <b>Move</b> button if it guessed wrong.</li>
+      <li><b>Upload:</b> <a href="/admin">Manage</a> → Upload takes files, folders, zips or photos of pages.</li>
+      <li><b>Scan notes:</b> on your phone, open <a href="/admin/scan">Scan notes</a>, take a photo of each page and tap <b>Save as PDF</b>.
+        Pages are straightened and cleaned up. Name it after what's in it, since that's how you'll find it.</li>
+      <li>New, changed and deleted files are picked up within a few seconds.</li>
+    </ul>
+  </section>
+
+  <section id="organizing">
+    <h2>Tags, pins and synonyms</h2>
+    <ul>
+      <li><b>Tags</b> are extra keywords, kept by fetchthing and never written into your files. Tag a whole folder in <a href="/admin">Manage</a>,
+        or one file with <b>Tags</b> at the top of the document.</li>
+      <li><b>Pinned results:</b> in Manage → Pinned &amp; synonyms, choose search words and a document or web link to show at the top for them.
+        For example, pin {{ names.pin }}.</li>
+      <li><b>Synonyms:</b> words that mean the same in your documents, like <code>port channel, etherchannel, lag</code>. Searching any of them finds them all.</li>
+      <li><b>Often opened:</b> results people keep opening for a search move to the top of it. Only the search and the file are kept, never who opened them.</li>
+    </ul>
+  </section>
+
+  <section id="keys">
+    <h2>Keyboard</h2>
+    <table class="help-table">
+      <tr><td><kbd>/</kbd></td><td>At the start of the search box: the commands</td></tr>
+      <tr><td><kbd>↑</kbd> <kbd>↓</kbd> <kbd>Enter</kbd></td><td>Move through suggestions or commands, and pick one (<kbd>Tab</kbd> picks a command too)</td></tr>
+      <tr><td><kbd>Backspace</kbd></td><td>In an empty search box: remove the last chip</td></tr>
+      <tr><td><kbd>Esc</kbd></td><td>Close the list</td></tr>
+      <tr><td><kbd>N</kbd> / <kbd>Enter</kbd>, <kbd>Shift</kbd>+<kbd>N</kbd></td><td>In text and code: next and previous match</td></tr>
+      <tr><td><kbd>←</kbd> <kbd>→</kbd> <kbd>Esc</kbd></td><td>In Images: previous and next picture, and close</td></tr>
+    </table>
+  </section>
+
+  <p class="muted">fetchthing is free software under the <a href="https://github.com/aesixdev/fetchthing/blob/main/LICENSE" target="_blank" rel="noopener">AGPL-3.0</a> license.
+    <a href="https://github.com/aesixdev/fetchthing" target="_blank" rel="noopener">Source code</a></p>
+</main>
+{% endblock %}

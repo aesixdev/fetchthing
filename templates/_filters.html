@@ -1,0 +1,76 @@
+{# What the Tools button shows (All and Documents): the filters, and how many results there are. url() is the page's own macro: the same search with one thing changed. #}
+{% macro top(f) %}{{ f if f != "." else "(top of the " ~ names.one ~ ")" }}{% endmacro %}
+<div id="toolrow" hidden>
+<div class="dtools" id="filters">
+  {% if classes | length > 1 %}
+  <details class="dmenu{{ ' set' if scope }}">
+    <summary>{{ scope or "Everywhere" }}</summary>
+    <div class="dmenu-list">
+      <a href="{{ url(c='') }}" class="{{ 'on' if not scope }}">Everywhere</a>
+      {% if scope %}{% for c in classes %}<a href="{{ url(c=c) }}" class="{{ 'on' if c == scope }}">{{ c }}</a>{% endfor %}
+      {% else %}{% for c, n in counts.class %}<a href="{{ url(c=c) }}">{{ c }} <span>{{ n }}</span></a>{% endfor %}{% endif %}
+    </div>
+  </details>
+  {% endif %}
+  {% if scope and (counts.folder | length > 1 or filters.folder) %}
+  <details class="dmenu{{ ' set' if filters.folder }}">
+    <summary>{{ top(filters.folder) if filters.folder else "Any folder" }}</summary>
+    <div class="dmenu-list">
+      <a href="{{ url(folder='') }}" class="{{ 'on' if not filters.folder }}">Any folder</a>
+      {% for f, n in counts.folder %}<a href="{{ url(folder=f) }}" class="{{ 'on' if f == filters.folder }}">{{ top(f) }} <span>{{ n }}</span></a>{% endfor %}
+    </div>
+  </details>
+  {% endif %}
+  <details class="dmenu{{ ' set' if filters.kind }}">
+    <summary>{% for k, label, n in counts.kind if k == filters.kind %}{{ label }}{% else %}Any type{% endfor %}</summary>
+    <div class="dmenu-list">
+      <a href="{{ url(kind='') }}" class="{{ 'on' if not filters.kind }}">Any type</a>
+      {% for k, label, n in counts.kind %}<a href="{{ url(kind=k) }}" class="{{ 'on' if k == filters.kind }}">{{ label }} <span>{{ n }}</span></a>{% endfor %}
+    </div>
+  </details>
+  <details class="dmenu{{ ' set' if filters.when or dates.from or dates.to }}">
+    <summary>{% for k, label, n in counts.when if k == filters.when and k %}{{ label }}{% else %}{{ "Chosen dates" if dates.from or dates.to else "Any time" }}{% endfor %}</summary>
+    <div class="dmenu-list">
+      {% for k, label, n in counts.when %}<a href="{{ url(when=k) }}" class="{{ 'on' if k == filters.when and (k or not (dates.from or dates.to)) }}">{{ label }}{% if k %} <span>{{ n }}</span>{% endif %}</a>{% endfor %}
+      {% include "_dates.html" %}
+    </div>
+  </details>
+  <details class="dmenu{{ ' set' if sort == 'date' }}">
+    <summary>{{ "Newest first" if sort == "date" else "Best match" }}</summary>
+    <div class="dmenu-list">
+      <a href="{{ url(by='') }}" class="{{ 'on' if sort != 'date' }}">Best match</a>
+      <a href="{{ url(by='date') }}" class="{{ 'on' if sort == 'date' }}">Newest first</a>
+    </div>
+  </details>
+  {% if filters.kind or filters.when or filters.folder %}<a class="dclear" href="{{ url(kind='', folder='', when='') }}">Clear</a>{% endif %}
+</div>
+  <p class="stats">About {{ total }} {{ what }}{{ "" if total == 1 else "s" }}{% if scope %} in <b>{{ scope }}</b>{% endif %} ({{ secs }} seconds)</p>
+  {% if also %}
+  <p class="also">Also matching {% for word, alts in also %}<b>{{ alts | join(" / ") }}</b> for "{{ word }}"{{ ", " if not loop.last }}{% endfor %}</p>
+  {% endif %}
+</div>
+<script>
+(function () {  // one menu open at a time; a click elsewhere or Esc closes it; never past the edge of a phone's screen
+  var menus = [].slice.call(document.querySelectorAll("#filters .dmenu"));
+  // The row is closed until Tools is clicked. Tools is in color while something is chosen in it.
+  var row = document.getElementById("toolrow"), tools = document.getElementById("tools");
+  tools.hidden = false;
+  tools.classList.toggle("set", !!row.querySelector(".dmenu.set"));
+  tools.addEventListener("click", function () { row.hidden = !row.hidden; tools.setAttribute("aria-expanded", String(!row.hidden)); });
+  function close(but) { menus.forEach(function (m) { if (m !== but) m.open = false; }); }
+  document.addEventListener("click", function (e) { close(menus.filter(function (m) { return m.contains(e.target); })[0]); });
+  document.addEventListener("keydown", function (e) {
+    var open = menus.filter(function (m) { return m.open; })[0];
+    if (e.key === "Escape" && open) { open.open = false; open.querySelector("summary").focus(); }
+  });
+  menus.forEach(function (m) {
+    m.addEventListener("toggle", function () {
+      var list = m.querySelector(".dmenu-list"); list.style.left = "";
+      if (!m.open) return;
+      close(m);
+      var over = list.getBoundingClientRect().right - (document.documentElement.clientWidth - 8);
+      if (over > 0) list.style.left = -Math.min(over, m.getBoundingClientRect().left - 8) + "px";
+    });
+  });
+})();
+</script>

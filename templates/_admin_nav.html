@@ -1,0 +1,12 @@
+<header class="top">
+  {% with size = "small" %}{% include "_logo.html" %}{% endwith %}
+  <span class="muted">Manage</span>
+  <nav class="links">{% with here = "scan" if tab == "scan" else "manage" %}{% include "_links.html" %}{% endwith %}</nav>
+</header>
+<nav class="tabs">
+  {% for key, label in [("overview", "Overview"), ("browse", "Browse"), ("upload", "Upload"), ("scan", "Scan notes"),
+                        ("inbox", "Inbox"), ("shares", "Network shares"), ("pinned", "Pinned & synonyms"), ("reports", "Reports"), ("problems", "Problems" ~ (" (%d)" % problem_count if problem_count else "")), ("log", "Log")] %}
+  <a href="{{ '/admin/' ~ key if key in ('scan', 'shares') else '/admin?tab=' ~ key }}" class="{{ 'on' if tab == key }}">{{ label }}</a>
+  {% endfor %}
+</nav>
+<script>(function () { var n = document.querySelector(".tabs"), on = n.querySelector(".on"); if (on && n.scrollWidth > n.clientWidth) n.scrollLeft = on.offsetLeft - n.offsetLeft - 16; })();   // on a phone the row scrolls: start at this page</script>

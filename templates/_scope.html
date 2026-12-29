@@ -1,0 +1,4 @@
+{# The class picker is the /folder command now (static/suggest.js); this carries the choice. #}
+<input type="hidden" name="in" value="{{ scope or '' }}">
+<script type="application/json" class="ft-commands">{{ command_data() | tojson }}</script>
+{% if prefs.theme == "fetchthing" %}<button type="submit" class="go">Search</button>{% endif %}

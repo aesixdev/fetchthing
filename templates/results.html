@@ -1,0 +1,200 @@
+{% extends "base.html" %}
+{% block title %}{{ q or scope or "Files" }} - fetchthing{% endblock %}
+{% block body %}
+{% set house = prefs.theme == "fetchthing" %}
+{% set extra = ("&in=" ~ (scope | urlencode)) if scope else "" %}
+{% set fextra = extra ~ (("&kind=" ~ filters.kind) if filters.kind else "") ~ (("&folder=" ~ (filters.folder | urlencode)) if filters.folder else "") ~ (("&when=" ~ filters.when) if filters.when else "") ~ ("&sort=date" if sort else "") %}
+{% set cur_sort = sort %}
+{% macro furl(c=scope, kind=filters.kind, folder=filters.folder, when=filters.when, by=cur_sort) -%}
+/?q={{ q | urlencode }}{% if c %}&in={{ c | urlencode }}{% endif %}{% if kind %}&kind={{ kind }}{% endif %}{% if folder and c == scope %}&folder={{ folder | urlencode }}{% endif %}{% if when %}&when={{ when }}{% endif %}{% if by == "date" %}&sort=date{% endif %}
+{%- endmacro %}
+<header class="top">
+  {% with size = "small" %}{% include "_logo.html" %}{% endwith %}
+  <form action="/" method="get" class="searchrow">
+    <input class="box" type="text" name="q" value="{{ card_said or q }}" autocomplete="off" aria-label="Search">
+    {% if filters.kind %}<input type="hidden" name="kind" value="{{ filters.kind }}">{% endif %}
+    {% if filters.folder %}<input type="hidden" name="folder" value="{{ filters.folder }}">{% endif %}
+    {% if filters.when %}<input type="hidden" name="when" value="{{ filters.when }}">{% endif %}
+    {% if sort %}<input type="hidden" name="sort" value="date">{% endif %}
+    {% include "_scope.html" %}
+  </form>
+  <nav class="links">{% with here = "" %}{% include "_links.html" %}{% endwith %}</nav>
+</header>
+{% with current = "all" %}{% include "_tabs.html" %}{% endwith %}
+<main class="results">
+  {% if counts and (total or scope or counts.any or dates.from or dates.to) %}
+  {% set url = furl %}{% set what = "result" %}{% include "_filters.html" %}
+  {% endif %}
+  {% if house and total %}<h1 class="summary">{{ "{:,}".format(total) }} result{{ "" if total == 1 else "s" }}{% if q %} for {{ q if '"' in q and not card_said else '“' ~ (card_said or q) ~ '”' }}{% endif %}{% if scope %} in {{ scope }}{% endif %}</h1>{% endif %}
+  {% if corrected %}
+  <p class="dym">Showing results for <a href="{{ furl() }}">{{ fixed_html | safe }}</a><br>
+    <span class="small">Search instead for <a href="/?q={{ typed | urlencode }}{{ fextra }}&nofix=1">{{ typed }}</a></span></p>
+  {% elif fixed %}
+  <p class="dym">Did you mean: <a href="/?q={{ fixed | urlencode }}{{ fextra }}">{{ fixed_html | safe }}</a></p>
+  {% endif %}
+  {% if pinned %}
+  <section class="pinned" aria-label="Pinned">
+    {% for p in pinned %}
+    <div class="result">
+      <div class="crumb"><span class="badge">Pinned</span> {{ p.folder or "/" }}</div>
+      <a class="title" href="{{ p.url }}{% if not p.external %}?q={{ q | urlencode }}{% endif %}"
+         {% if prefs.new_tab or p.external %}target="_blank" rel="noopener"{% endif %}>{{ p.title }}</a>
+      {% if p.note %}<div class="snippet">{{ p.note }}</div>{% endif %}
+    </div>
+    {% endfor %}
+  </section>
+  {% endif %}
+  {% if comparison %}
+  {% macro cat(x, q2) %}/view/{{ x.path | urlencode }}?q={{ q2 | urlencode }}{% if x.page %}&page={{ x.page }}{% endif %}{% endmacro %}
+  {% set A, B = comparison.sides %}
+  <section class="card compare" aria-label="{{ A.title }} compared with {{ B.title }}">
+    <div class="cmp-head">
+      <div><h2>{{ A.title }}</h2>{% if A.long %}<div class="card-long">{{ A.long }}</div>{% endif %}</div>
+      <div class="cmp-vs">vs</div>
+      <div><h2>{{ B.title }}</h2>{% if B.long %}<div class="card-long">{{ B.long }}</div>{% endif %}</div>
+    </div>
+    {% if comparison.rows %}
+    <table class="cmp-table">
+      {% for row in comparison.rows %}
+      <tr><th>{{ row.name }}</th>
+        {% for c in row.cells %}<td>{% if c %}<a href="{{ cat(c, comparison.a if loop.index == 1 else comparison.b) }}" title="&ldquo;{{ c.text }}&rdquo; — {{ c.name }}{% if c.page %}, {{ c.page_label }} {{ c.page }}{% endif %}"
+          {% if prefs.new_tab %}target="_blank" rel="noopener"{% endif %}>{{ c.value }}</a>{% else %}<span class="muted">—</span>{% endif %}</td>{% endfor %}</tr>
+      {% endfor %}
+    </table>
+    <p class="muted small cmp-hint">Each value links to the slide or page it was read from (hover to see the sentence).</p>
+    {% endif %}
+    {% if comparison.contrasts %}
+    <div class="card-sec"><h3>How they differ</h3>
+      <ul class="card-facts">{% for d in comparison.contrasts %}
+        <li>{{ d.text }} <a class="card-src" href="{{ cat(d, comparison.a ~ ' ' ~ comparison.b) }}" {% if prefs.new_tab %}target="_blank" rel="noopener"{% endif %}>{{ d.name | truncate(28, true, "…") }}{% if d.page %} · {{ d.page_label[:1] }}{{ d.page }}{% endif %}</a></li>
+      {% endfor %}</ul>
+    </div>
+    {% endif %}
+    <div class="cmp-cols">
+      {% for s in comparison.sides %}
+      <div class="cmp-col">
+        <h3>{{ s.title }}</h3>
+        {% if s.definition %}<p class="cmp-def">{{ s.definition.text }}</p>{% endif %}
+        {% if s.facts %}<ul class="card-facts">{% for f in s.facts %}<li>{{ f.text }} <a class="card-src" href="{{ cat(f, s.term) }}" {% if prefs.new_tab %}target="_blank" rel="noopener"{% endif %}>{{ f.page_label[:1] ~ f.page if f.page else "source" }}</a></li>{% endfor %}</ul>{% endif %}
+        {% if s.commands %}<div class="card-cmds">{% for c in s.commands %}<a href="/?q={{ ('"' ~ c ~ '"') | urlencode }}{{ extra }}"><code>{{ c }}</code></a>{% endfor %}</div>{% endif %}
+        <a class="small" href="/?q={{ (s.term ~ ' facts') | urlencode }}{{ extra }}">More about {{ s.title }} &rsaquo;</a>
+      </div>
+      {% endfor %}
+    </div>
+    <div class="card-foot">Each value and line is quoted from your documents and links to where it's from.</div>
+  </section>
+  {% endif %}
+  {% if card %}
+  {% macro at(x) %}/view/{{ x.path | urlencode }}?q={{ card.term | urlencode }}{% if x.page %}&page={{ x.page }}{% endif %}{% endmacro %}
+  {% set tgt %}{% if prefs.new_tab %}target="_blank" rel="noopener"{% endif %}{% endset %}
+  <section class="card" aria-label="About {{ card.title }}">
+    <div class="card-head">
+      <h2>{{ card.title }}</h2>
+      {% if card.long %}<div class="card-long">{{ card.long }}</div>{% endif %}
+    </div>
+    {% if card.definition %}
+    <p class="card-def">{{ card.definition.text }}
+      <a class="card-src" href="{{ at(card.definition) }}" {{ tgt }} title="{{ card.definition.name }}">{{ card.definition.page_label ~ " " ~ card.definition.page if card.definition.page else "source" }}</a></p>
+    {% endif %}
+    {% if card.commands and card.focus == "commands" %}{% set cmd_first = true %}{% endif %}
+    {% macro commands() %}
+    {% if card.commands %}
+    <div class="card-sec"><h3>Commands</h3>
+      <div class="card-cmds">{% for c in card.commands %}<a href="/?q={{ ('"' ~ c ~ '"') | urlencode }}{{ extra }}"><code>{{ c }}</code></a>{% endfor %}</div>
+    </div>
+    {% endif %}
+    {% endmacro %}
+    {% if cmd_first %}{{ commands() }}{% endif %}
+    {% if card.facts %}
+    <div class="card-sec"><h3>{{ "Defaults" if card.focus == "defaults" else "Key facts" }}</h3>
+      <ul class="card-facts">
+        {% for f in card.facts %}
+        <li>{{ f.text }} <a class="card-src" href="{{ at(f) }}" {{ tgt }} title="{{ f.name }}{% if f.page %} · {{ f.page_label }} {{ f.page }}{% endif %}">{{ f.name | truncate(28, true, "…") }}{% if f.page %} · {{ f.page_label[:1] }}{{ f.page }}{% endif %}</a></li>
+        {% endfor %}
+      </ul>
+    </div>
+    {% endif %}
+    {% if not cmd_first %}{{ commands() }}{% endif %}
+    {% if card.related %}
+    <div class="card-sec card-rel"><h3>Related</h3>
+      {% for t in card.related %}<a class="chip" href="/?q={{ (t | lower ~ ' facts') | urlencode }}{{ extra }}">{{ t }}</a>{% endfor %}
+    </div>
+    {% endif %}
+    <div class="card-foot">From your documents: {% for s in card.sources %}<a href="{{ at(s) }}" {{ tgt }}>{{ s.name }}</a>{{ ", " if not loop.last }}{% endfor %}.
+      Each line is quoted from the document it links to.</div>
+  </section>
+  {% endif %}
+  {% if overview_on %}
+  <section class="overview" id="overview"{{ "" if overview_auto else " hidden" }} aria-label="AI overview" aria-live="polite"
+           data-q="{{ q }}" data-in="{{ scope }}" data-auto="{{ 1 if overview_auto else 0 }}"
+           data-newtab="{{ 1 if prefs.new_tab else 0 }}">
+    <div class="ov-head"><span class="ov-badge">AI overview</span><span class="ov-status muted small"></span></div>
+    <div class="ov-body"></div>
+    <div class="ov-sources" hidden></div>
+    <div class="ov-foot muted small" hidden>Written by a local AI model ({{ overview_model }}) using only the passages it links to.
+      It can still get things wrong, so check the sources. <span class="ov-flag-note" hidden>Underlined parts couldn't be checked against them.</span></div>
+  </section>
+  <script src="/static/overview.js" defer></script>
+  {% endif %}
+  {% if answer %}
+  <section class="answer" aria-label="Best match from your documents"{% if answer_fallback %} data-fallback hidden{% endif %}>
+    <div class="answer-text {{ 'listy' if answer.listy }}">{% if answer.more_before and not answer.listy %}… {% endif %}{% if answer.listy %}{% for l in answer.lines %}<div>{{ l | safe }}</div>{% endfor %}{% else %}{{ answer.lines | join(" ") | safe }}{% endif %}{% if answer.more_after and not answer.listy %} …{% endif %}</div>
+    <div class="answer-src">
+      <a href="/view/{{ answer.path | urlencode }}?q={{ q | urlencode }}{% if answer.page %}&page={{ answer.page }}{% endif %}"
+         {% if prefs.new_tab %}target="_blank" rel="noopener"{% endif %}>{{ answer.name }}</a>
+      {% if answer.page %}<span class="where">{{ answer.page_label }} {{ answer.page }}</span>{% endif %}
+      <span class="muted small">{{ answer.folder }}</span>
+    </div>
+  </section>
+  {% endif %}
+  {% if often %}
+  <section class="often" aria-label="Often opened">
+    <div class="often-head">Often opened for this search</div>
+    {% for o in often %}
+    <div class="often-row">
+      <a href="{{ o.url }}?q={{ q | urlencode }}" {% if prefs.new_tab %}target="_blank" rel="noopener"{% endif %}>{{ o.title }}</a>
+      <span class="muted small">{{ o.folder }} · opened {{ o.opens }} time{{ "" if o.opens == 1 else "s" }}</span>
+    </div>
+    {% endfor %}
+  </section>
+  {% endif %}
+  {% if strip | length >= 3 %}
+  <div class="istrip">
+    <div class="istrip-head"><a href="/images?q={{ q | urlencode }}{{ extra }}">Images for {{ q }}</a></div>
+    <div class="istrip-row">
+      {% for im in strip %}<a href="/images?q={{ q | urlencode }}{{ extra }}" title="{{ im.name }}{% if im.page %} · {{ im.page_label }} {{ im.page }}{% endif %}"><img src="/img/{{ im.hash }}.t" alt="{{ im.title or im.name }}" loading="lazy"></a>{% endfor %}
+    </div>
+  </div>
+  {% endif %}
+  {% for r in results %}
+  <div class="result">
+    {% if not house %}<div class="crumb">{{ (r.folder or "/") | safe }}</div>{% endif %}
+    <a class="title" href="{% if r.open_at %}{{ r.open_at }}&q={{ q | urlencode }}{% else %}/view/{{ r.path | urlencode }}?q={{ q | urlencode }}{% if r.page %}&page={{ r.page }}{% endif %}{% endif %}"
+       {% if prefs.new_tab %}target="_blank" rel="noopener"{% endif %}>{% if r.inside %}{{ r.inside }}{% else %}{{ r.name }}{% endif %}</a>
+    {% if r.inside %}<a class="where" href="/view/{{ r.path | urlencode }}?q={{ q | urlencode }}&page={{ r.page }}"
+       {% if prefs.new_tab %}target="_blank" rel="noopener"{% endif %}>in {{ r.name }}</a>{% elif r.page %}<span class="where">{{ r.page_label }} {{ r.page }}</span>{% endif %}
+    {% if house %}<div class="crumb">{{ (r.folder or "/") | safe }}</div>{% endif %}
+    {% if sort or dates.from or dates.to %}<div class="changed">Changed {{ r.changed }}</div>{% endif %}
+    {% if r.snippet %}<div class="snippet">{{ r.snippet | safe }}</div>{% endif %}
+    {% if r.tags %}<div class="chips">{% for t in r.tags %}<a class="chip" href="/?q={{ ('"' ~ t.text ~ '"') | urlencode }}{{ extra }}">{{ t.html | safe }}</a>{% endfor %}</div>{% endif %}
+    {% if r.zip_also %}<div class="copies zip-also">Also matching in this zip:
+      {% for z in r.zip_also %}<a href="{{ z.url }}&q={{ q | urlencode }}" title="{{ z.member }}" {% if prefs.new_tab %}target="_blank" rel="noopener"{% endif %}>{{ z.name }}</a>{{ ", " if not loop.last }}{% endfor %}{% if r.zip_more %}, <a href="/view/{{ r.path | urlencode }}?q={{ q | urlencode }}" {% if prefs.new_tab %}target="_blank" rel="noopener"{% endif %}>more…</a>{% endif %}</div>{% endif %}
+    {% if r.copies %}<div class="copies">Identical copy also in: {% for p in r.copies %}<a href="/view/{{ p | urlencode }}?q={{ q | urlencode }}{% if r.page %}&page={{ r.page }}{% endif %}" {% if prefs.new_tab %}target="_blank" rel="noopener"{% endif %}>{{ p }}</a>{{ ", " if not loop.last }}{% endfor %}</div>{% endif %}
+  </div>
+  {% else %}
+  {% if not pinned and not often and not answer and not card and not comparison %}
+  <p>{% if q %}Your search - <b>{{ q }}</b> - did not match any documents{% else %}There are no documents{% endif %}{% if scope %} in {{ scope }} {% if q %} (<a href="/?q={{ q | urlencode }}">search everywhere</a>){% endif %}{% endif %}{% if counts.any %} with these filters (<a href="{{ furl(kind='', folder='', when='') }}">clear them</a>){% endif %}.</p>
+  {% if house and q %}<p>Try fewer words, or a different one.</p><p><a class="btn" href="/help">See what you can type</a></p>{% endif %}
+  {% endif %}
+  {% endfor %}
+  {% if pages > 1 %}
+  <nav class="pager">
+    {% if page > 1 %}<a href="/?q={{ q | urlencode }}{{ fextra }}&page={{ page - 1 }}">&lsaquo; Previous</a>{% endif %}
+    {% for p in range([1, page - 5] | max, ([pages, page + 5] | min) + 1) %}
+      {% if p == page %}<b>{{ p }}</b>{% else %}<a href="/?q={{ q | urlencode }}{{ fextra }}&page={{ p }}">{{ p }}</a>{% endif %}
+    {% endfor %}
+    {% if page < pages %}<a href="/?q={{ q | urlencode }}{{ fextra }}&page={{ page + 1 }}">Next &rsaquo;</a>{% endif %}
+  </nav>
+  {% endif %}
+</main>
+{% endblock %}

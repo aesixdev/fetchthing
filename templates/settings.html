@@ -1,0 +1,54 @@
+{% extends "base.html" %}
+{% block title %}Settings - fetchthing{% endblock %}
+{% block body %}
+<header class="top">
+  {% with size = "small" %}{% include "_logo.html" %}{% endwith %}
+  <span class="muted">Settings</span>
+  <nav class="links">{% with here = "settings" %}{% include "_links.html" %}{% endwith %}</nav>
+</header>
+<main class="admin prefs">
+  <h1 class="pagetitle">Settings</h1>
+  {% if back != "/" %}<p><a href="{{ back }}">&lsaquo; Back to where you were</a></p>{% endif %}
+  <p class="muted">These are saved in this browser only, so everyone can set their own.</p>
+  <form method="post" action="/settings" class="settings">
+    <input type="hidden" name="back" value="{{ back }}">
+
+    <h2>Style</h2>
+    {% for key, label in themes.items() %}
+    <label class="opt"><input type="radio" name="theme" value="{{ key }}" {{ "checked" if prefs.theme == key }}> {{ label }}</label>
+    {% endfor %}
+
+    <h2>Light or dark</h2>
+    {% for key, label in [("auto", "Match my system"), ("light", "Always light"), ("dark", "Always dark")] %}
+    <label class="opt"><input type="radio" name="mode" value="{{ key }}" {{ "checked" if prefs.mode == key }}> {{ label }}</label>
+    {% endfor %}
+    <p class="muted">Documents always keep their own colors.</p>
+
+    <h2>Opening results</h2>
+    <label class="opt"><input type="checkbox" name="new_tab" value="1" {{ "checked" if prefs.new_tab }}> Open results in a new tab</label>
+    <label class="opt"><input type="checkbox" name="jump" value="1" {{ "checked" if prefs.jump }}> Jump straight to the most relevant text</label>
+    <label class="opt"><input type="checkbox" name="highlight" value="1" {{ "checked" if prefs.highlight }}> Highlight my search words</label>
+
+    <p class="muted">PDFs and Office previews always jump to what they highlight, so they only highlight when both are on.
+      Otherwise they open at page 1, and you can still use the viewer's own search box.</p>
+
+    <h2>Above the results, show</h2>
+    <label class="opt"><input type="radio" name="answer_style" value="passage" {{ "checked" if prefs.answer_style == "passage" }}>
+      The passage that best answers my search, quoted from my documents</label>
+    {% if overview_enabled %}
+    <label class="opt"><input type="radio" name="answer_style" value="ai" {{ "checked" if prefs.answer_style == "ai" }}>
+      An AI overview, written by a local model from my documents. Questions get one straight away; other searches show the passage, with a button for the overview.</label>
+    {% endif %}
+    <label class="opt"><input type="radio" name="answer_style" value="off" {{ "checked" if prefs.answer_style == "off" }}>
+      Nothing, just the results</label>
+    <p class="muted">Topic cards (<code>hsrp facts</code>) and comparisons (<code>hsrp vs vrrp</code>) are shown with either of the first two.</p>
+
+    <h2>Results per page</h2>
+    <select name="per_page">
+      {% for n in [10, 20, 50] %}<option value="{{ n }}" {{ "selected" if prefs.per_page == n }}>{{ n }}</option>{% endfor %}
+    </select>
+
+    <p><button type="submit">Save</button> <a href="{{ back }}">Cancel</a></p>
+  </form>
+</main>
+{% endblock %}

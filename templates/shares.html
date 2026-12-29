@@ -1,0 +1,113 @@
+{% extends "base.html" %}
+{% block title %}Network shares - fetchthing{% endblock %}
+{% block body %}
+{% include "_admin_nav.html" %}
+<main class="admin shares">
+  <h1 class="pagetitle">Network shares</h1>
+  {% for msg in get_flashed_messages() %}<p class="flash">{{ msg }}</p>{% endfor %}
+  {% if not available %}
+  <p class="warn">This fetchthing image doesn't have the SMB library (<code>smbprotocol</code>). Rebuild the image to use network shares.</p>
+  {% endif %}
+  {% if not protected %}
+  <p class="warn">Saving a share is turned off until <code>ADMIN_PASSWORD</code> is set: without it, anyone on the
+    network could open this page. You can still test a login.</p>
+  {% endif %}
+
+  <p class="muted">Search files on another computer or NAS (Windows file sharing / SMB). fetchthing signs in
+    <b>read-only</b> and reads the text of the files it can search (up to {{ max_mb | int }} MB each) without
+    keeping copies, so a share bigger than this computer is fine. It checks for changes every
+    {{ interval | int }} minutes. If the share is switched off, its files stay searchable; they just can't be
+    opened until it's back. Nothing on the share is ever changed.</p>
+
+  <h3>Add a share</h3>
+  <form method="post" action="/admin/shares/save" class="share-form" id="shareform" autocomplete="off">
+    <input type="hidden" name="id" id="f-id">
+    <label class="wide">Address <input type="text" name="url" id="f-url" required
+           placeholder="smb://server.local/share/folder" spellcheck="false"></label>
+    <label>Username <input type="text" name="username" id="f-user" autocomplete="off" spellcheck="false"></label>
+    <label>Password <input type="password" name="password" id="f-pw" autocomplete="new-password"
+           placeholder=""></label>
+    <label>Name in search <input type="text" name="name" id="f-name" placeholder="made from the address"
+           spellcheck="false"></label>
+    <div class="share-buttons">
+      <button type="button" id="f-test">Test</button>
+      <button type="submit" class="primary" {{ 'disabled' if not protected or not available }}>Save</button>
+      <button type="button" id="f-cancel" hidden>Cancel editing</button>
+    </div>
+    <p id="f-result" class="muted small" hidden></p>
+  </form>
+
+  <h3>Shares</h3>
+  {% if not shares %}
+  <p class="muted">None yet.</p>
+  {% else %}
+  <table class="share-list">
+    <tr><th>Name</th><th>Address</th><th>Status</th><th>Files</th><th>Last good check</th><th></th></tr>
+    {% for s in shares %}
+    <tr class="{{ 'offline' if s.offline }}">
+      <td><b>{{ s.name }}</b><br><span class="muted small">search: /folder shares</span></td>
+      <td><code>{{ s.url }}</code><br><span class="muted small">{{ s.user or 'guest' }}</span></td>
+      <td><span class="state {{ 'busy' if s.busy else 'bad' if s.offline else 'good' }}">{{ 'checking now…' if s.busy else s.status }}</span></td>
+      <td>{{ s.files }}<br><span class="muted small">{{ s.mb }} MB</span></td>
+      <td>{{ s.last_ok }}</td>
+      <td class="share-actions">
+        <form method="post" action="/admin/shares/{{ s.id }}/sync" class="inline"><button type="submit">Check now</button></form>
+        <button type="button" class="edit" data-id="{{ s.id }}" data-url="{{ s.url }}" data-user="{{ s.user }}"
+                data-name="{{ s.name }}">Edit</button>
+        <form method="post" action="/admin/shares/{{ s.id }}/delete" class="inline"
+              onsubmit="return confirm('Remove {{ s.name }}? Its files leave search. Nothing on the share is touched.')">
+          <button type="submit">Remove</button></form>
+      </td>
+    </tr>
+    {% endfor %}
+  </table>
+  {% endif %}
+</main>
+<style>
+  .share-form { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px 16px; max-width: 1000px; }
+  .share-form label { display: flex; flex-direction: column; gap: 4px; }
+  .share-form label.wide { grid-column: span 2; }
+  main.admin.shares .share-form input { width: 100%; max-width: none; box-sizing: border-box; font: inherit; padding: 6px 10px;
+                      border: 1px solid rgba(127,127,127,.35); border-radius: 6px; background: inherit; color: inherit; }
+  .share-form button[disabled] { opacity: .45; cursor: not-allowed; }
+  .share-buttons { display: flex; gap: 8px; align-items: end; }
+  #f-result { grid-column: 1 / -1; margin: 0; }
+  #f-result.bad { color: #c0392b; }
+  .share-list { border-collapse: collapse; width: 100%; max-width: 1100px; }
+  .share-list th, .share-list td { text-align: left; padding: 8px 10px; border-bottom: 1px solid rgba(127,127,127,.2); vertical-align: top; }
+  .share-list tr.offline td:nth-child(3) { color: #c0392b; }
+  .share-actions { white-space: nowrap; }
+  .share-actions form, .share-actions button { display: inline-block; }
+</style>
+<script>
+(function () {
+  var form = document.getElementById('shareform'), out = document.getElementById('f-result');
+  var url = document.getElementById('f-url'), name = document.getElementById('f-name');
+  function say(text, bad) { out.hidden = false; out.textContent = text; out.className = 'small ' + (bad ? 'bad' : 'muted'); }
+  document.getElementById('f-test').addEventListener('click', function () {
+    if (!url.value.trim()) { say('Type the address first.', true); return; }
+    say('Signing in…');
+    fetch('/admin/shares/test', { method: 'POST', body: new FormData(form) })
+      .then(function (r) { return r.json(); })
+      .then(function (j) {
+        if (!j.ok) { say(j.error, true); return; }
+        say('Signed in. ' + j.total + ' item' + (j.total === 1 ? '' : 's') + ' in this folder' +
+            (j.entries.length ? ': ' + j.entries.join(', ') + (j.total > j.entries.length ? ', …' : '') : '.'));
+      })
+      .catch(function () { say('Couldn\'t reach fetchthing.', true); });
+  });
+  var cancel = document.getElementById('f-cancel'), pw = document.getElementById('f-pw');
+  document.querySelectorAll('.share-list .edit').forEach(function (b) {
+    b.addEventListener('click', function () {
+      document.getElementById('f-id').value = b.dataset.id; url.value = b.dataset.url;
+      document.getElementById('f-user').value = b.dataset.user; name.value = b.dataset.name;
+      pw.value = ''; pw.placeholder = 'leave blank to keep the saved password';
+      cancel.hidden = false; out.hidden = true; form.scrollIntoView({ behavior: 'smooth' });
+    });
+  });
+  cancel.addEventListener('click', function () {
+    form.reset(); document.getElementById('f-id').value = ''; pw.placeholder = ''; cancel.hidden = true; out.hidden = true;
+  });
+})();
+</script>
+{% endblock %}

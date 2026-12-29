@@ -1,0 +1,12 @@
+{# From / To under "Changed". The dates end up in the search itself (daterange:), see dates_moved() in pages.py #}
+<form class="fdates" method="get">
+  <input type="hidden" name="q" value="{{ q }}">
+  {% if scope %}<input type="hidden" name="in" value="{{ scope }}">{% endif %}
+  {% if filters.kind %}<input type="hidden" name="kind" value="{{ filters.kind }}">{% endif %}
+  {% if filters.folder %}<input type="hidden" name="folder" value="{{ filters.folder }}">{% endif %}
+  {% if filters.when %}<input type="hidden" name="when" value="{{ filters.when }}">{% endif %}
+  {% if sort == "date" %}<input type="hidden" name="sort" value="date">{% endif %}
+  <label>From <input type="date" name="from" value="{{ dates.from }}"></label>
+  <label>To <input type="date" name="to" value="{{ dates.to }}"></label>
+  <button type="submit">Apply</button>
+</form>

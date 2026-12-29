@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% block title %}Ready - fetchthing{% endblock %}
+{% block body %}
+{% set busy = status.indexing or not status.last_run %}
+{% if busy %}<meta http-equiv="refresh" content="4">{% endif %}
+<header class="top">{% with size = "small" %}{% include "_logo.html" %}{% endwith %}</header>
+<main class="admin setup">
+  <h1>{{ "Almost there" if busy else "Ready" }}</h1>
+  {% for msg in get_flashed_messages() %}<p class="flash">{{ msg }}</p>{% endfor %}
+  {% if busy %}<p>Reading your files: <b>{{ "{:,}".format(status.done or 0) }}</b> done{% if status.left %}, {{ "{:,}".format(status.left) }} to go{% endif %}. You can search already; results appear as files are read.</p>
+  {% else %}<p>Your files are searchable, and new ones are added by themselves.</p>{% endif %}
+  <form action="/" method="get" class="searchrow"><input class="box" type="text" name="q" placeholder="Search your files" aria-label="Search" autocomplete="off">{% include "_scope.html" %}</form>
+  <h2>Next, if you like</h2>
+  <ul>
+    {% for f in docs.folders[:3] %}<li><a href="/?q=&in={{ f | urlencode }}">See what's in {{ f }}</a></li>{% endfor %}
+    <li><a href="/admin/shares">Add a network share</a>, to search files on another computer or NAS</li>
+    <li><a href="/help">See what you can type</a>, such as <code>"exact words"</code> or <code>type:pdf</code></li>
+    <li><a href="/admin">Manage</a>: tags, pinned results, backups</li>
+  </ul>
+</main>
+{% endblock %}

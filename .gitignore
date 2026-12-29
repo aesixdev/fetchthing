@@ -1,0 +1,8 @@
+docs/
+uploads/
+inbox/
+data/
+__pycache__/
+*.db
+.env
+release/
