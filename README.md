@@ -59,6 +59,10 @@ Each file in `tests` is run on its own. `documents.py`, `search_edge_cases.py` a
 
 fetchthing includes [docx-preview](https://github.com/VolodymyrBaydalka/docxjs), [JSZip](https://github.com/Stuk/jszip), [pptx-renderer](https://github.com/aiden0z/pptx-renderer) and the [Instrument Sans](https://github.com/Instrument/instrument-sans) font. Their licenses are in `static/vendor/office` and `static/fonts`. The Docker image also downloads [PDF.js](https://github.com/mozilla/pdf.js) and Tesseract.
 
+## AI disclaimer
+
+Much of fetchthing, including its code, tests and documentation, was written with the help of AI (Anthropic's Claude). It's tested, but it can still have mistakes, including in what it finds, what it hides, and what the optional AI overview says. Keep backups, and check anything important against the original file. Use at your own risk.
+
 ## License
 
 Copyright (C) 2026 aesixdev. fetchthing is free software under the [GNU Affero General Public License v3.0](LICENSE): you may use, change and share it, and if you share a changed version or let others use one over a network, you must offer them its source code too. It comes without any warranty.
